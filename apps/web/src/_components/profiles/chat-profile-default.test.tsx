@@ -138,8 +138,9 @@ describe("NewChatProfileDefault", () => {
       useThreadStore.getState().setActiveGroupId(writing);
     });
 
-    await waitFor(() => expect(store.getState().modelParams.profile).toBe(writer));
+    // Released at once, so a send before the profiles arrive looks up the new group's default.
     expect(store.getState().profileChosen).toBe(false);
+    await waitFor(() => expect(store.getState().modelParams.profile).toBe(writer));
   });
 });
 

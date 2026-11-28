@@ -33,19 +33,21 @@ describe("config store profile", () => {
     expect(store.getState().profileChosen).toBe(false);
   });
 
-  test("only a group default filled in here is marked unsaved", () => {
+  test("a group default filled in here, or one still loading, isn't the thread's own profile", () => {
     const store = createConfigStore({});
+    expect(store.getState().profileSaved).toBe(false);
 
     store.getState().applyDefaultProfile(coder);
-    expect(store.getState().profileIsDefault).toBe(true);
+    expect(store.getState().profileSaved).toBe(false);
 
-    // A thread that saved a profile, even "none", is no longer following a default.
+    // A thread that saved a profile, even "none", has its own.
     store.getState().setServerState({ modelParams: { profile: null } });
-    expect(store.getState().profileIsDefault).toBe(false);
+    expect(store.getState().profileSaved).toBe(true);
 
-    store.getState().applyDefaultProfile(writer);
-    store.getState().chooseProfile(writer);
-    expect(store.getState().profileIsDefault).toBe(false);
+    const picked = createConfigStore({});
+    picked.getState().chooseProfile(writer);
+    expect(picked.getState().profileSaved).toBe(true);
+    expect(createConfigStore({ modelParams: { profile: writer } }).getState().profileSaved).toBe(true);
   });
 });
 

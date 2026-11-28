@@ -17,10 +17,11 @@ type ChatConfig = {
   /** The profile was picked by hand in this chat, so a group default must not replace it. */
   profileChosen: boolean;
   /**
-   * The profile is a group default filled in on the client, not one this chat saved. Syncing the
-   * thread's other settings leaves it out, so the thread keeps following its group's default.
+   * This chat has its own profile: one the thread saved (including none) or one picked by hand.
+   * Until then the profile shown is only its group's default, which syncing the thread's other
+   * settings leaves out, so the thread keeps following its group.
    */
-  profileIsDefault: boolean;
+  profileSaved: boolean;
 
   pref: "enter" | "ctrlEnter";
 
@@ -69,17 +70,17 @@ export function createConfigStore(initialState: ConfigServerState) {
       set((state) => ({ modelParams: { ...state.modelParams, ...modelParams } })),
 
     profileChosen: false,
-    profileIsDefault: false,
+    profileSaved: initialState.modelParams?.profile !== undefined,
     chooseProfile: (profile) =>
       set((state) => ({
         profileChosen: true,
-        profileIsDefault: false,
+        profileSaved: true,
         modelParams: { ...state.modelParams, profile },
       })),
     applyDefaultProfile: (profile, options) =>
       set((state) => {
         if (state.profileChosen && !options?.force) return state;
-        return { profileChosen: false, profileIsDefault: true, modelParams: { ...state.modelParams, profile } };
+        return { profileChosen: false, modelParams: { ...state.modelParams, profile } };
       }),
 
     wrapline: false,
@@ -101,7 +102,7 @@ export function createConfigStore(initialState: ConfigServerState) {
         const savedProfile = nextState.modelParams?.profile !== undefined;
         return Object.assign({}, nextState, {
           modelParams: { ...state.modelParams, ...nextState.modelParams },
-          profileIsDefault: savedProfile ? false : state.profileIsDefault,
+          profileSaved: savedProfile || state.profileSaved,
         });
       }),
 

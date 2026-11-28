@@ -299,3 +299,45 @@ test("a group deleted while the editor was open is skipped instead of failing th
   const lib = await library(t);
   expect(lib.groups.find((group) => group._id === coding)?.profileId).toBe(reviewer);
 });
+
+describe("thread model settings", () => {
+  test("a sync that leaves the profile out keeps whatever the thread has", async () => {
+    const t = setup();
+    await insertUser(t);
+    const reviewer = await createProfile(t, "Reviewer");
+    const params = { effort: "medium" as const, webSearch: false };
+    const followsDefault = await t.mutation(api.functions.threads.createThread, {
+      groupId: null,
+      latestModel: "a/model",
+      latestModelParams: params,
+    });
+    const saved = await t.mutation(api.functions.threads.createThread, {
+      groupId: null,
+      latestModel: "a/model",
+      latestModelParams: { ...params, profile: reviewer },
+    });
+
+    for (const threadId of [followsDefault, saved]) {
+      await t.mutation(api.functions.threads.updateThreadModelConfig, {
+        threadId,
+        latestModel: "b/model",
+        latestModelParams: { ...params, effort: "high" },
+      });
+    }
+    // As a list of entries: an undefined value returned from t.run comes back as null.
+    const profileOf = (threadId: Id<"threads">) =>
+      t.run(async (ctx) => {
+        const saved = (await ctx.db.get(threadId))?.latestModelParams;
+        return saved && "profile" in saved ? [saved.profile ?? null] : [];
+      });
+    expect(await profileOf(followsDefault)).toEqual([]);
+    expect(await profileOf(saved)).toEqual([reviewer]);
+
+    await t.mutation(api.functions.threads.updateThreadModelConfig, {
+      threadId: saved,
+      latestModel: "b/model",
+      latestModelParams: { ...params, profile: null },
+    });
+    expect(await profileOf(saved)).toEqual([null]);
+  });
+});

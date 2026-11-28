@@ -195,18 +195,25 @@ export const updateThreadModelConfig = authenticatedMutation({
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== user.userId) throw new Error("Not authorized");
 
+    // A profile left out keeps whatever the thread has: a thread that never saved one keeps
+    // following its group's default, and one that did keeps it.
+    const { profile: sentProfile, ...sentParams } = args.latestModelParams;
+    const profile = sentProfile === undefined ? thread.latestModelParams?.profile : sentProfile;
+    // The key is left off rather than set to undefined, which would be stored as null.
+    const latestModelParams = profile === undefined ? sentParams : { ...sentParams, profile };
+
     if (
       thread.latestModel === args.latestModel &&
-      thread.latestModelParams?.effort === args.latestModelParams.effort &&
-      thread.latestModelParams?.webSearch === args.latestModelParams.webSearch &&
-      thread.latestModelParams?.profile === args.latestModelParams.profile
+      thread.latestModelParams?.effort === latestModelParams.effort &&
+      thread.latestModelParams?.webSearch === latestModelParams.webSearch &&
+      thread.latestModelParams?.profile === profile
     ) {
       return;
     }
 
     await ctx.db.patch(args.threadId, {
       latestModel: args.latestModel,
-      latestModelParams: args.latestModelParams,
+      latestModelParams,
     });
   },
 });

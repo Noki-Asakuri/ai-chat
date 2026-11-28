@@ -74,6 +74,7 @@ function ReasoningPickerBaseInner({ modelData, ...props }: ReasoningPickerBaseIn
 
       void syncThreadModelConfig({
         threadId: pending.threadId,
+        store: pending.store,
         model,
         modelParams: { ...modelParams, effort: pending.effort },
       });

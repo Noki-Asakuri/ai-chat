@@ -19,22 +19,18 @@ import { useThreadStore } from "@/lib/store/thread-store";
 function ChatProfileDefault({ groupId }: { groupId: Id<"groups"> | null }) {
   const store = useConfigStoreApi();
   const { data: library } = useQuery(profileLibraryQuery);
-  // The group the chat started in. A move to another group is noticed even while the profiles
-  // are still loading, and the new group's default replaces a hand pick once they arrive.
   const seenGroup = useRef(groupId);
-  const groupChanged = useRef(false);
 
   const defaultProfileId = library ? getGroupDefaultProfileId(library, groupId) : undefined;
 
   useEffect(() => {
+    // Moving to another group ends a hand pick at once, even while the profiles are still loading,
+    // so a send in the new group looks up that group's default instead of using the old pick.
     if (seenGroup.current !== groupId) {
       seenGroup.current = groupId;
-      groupChanged.current = true;
+      store.setState({ profileChosen: false });
     }
-    if (defaultProfileId === undefined) return;
-
-    store.getState().applyDefaultProfile(defaultProfileId, { force: groupChanged.current });
-    groupChanged.current = false;
+    if (defaultProfileId !== undefined) store.getState().applyDefaultProfile(defaultProfileId);
   }, [store, defaultProfileId, groupId]);
 
   return null;
