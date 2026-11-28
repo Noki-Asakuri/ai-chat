@@ -69,7 +69,9 @@ export function RenameThreadDialog({ threadId, title, onClose }: RenameThreadDia
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Rename thread</DialogTitle>
-          <DialogDescription>The new name shows in the sidebar and anywhere the thread is shared.</DialogDescription>
+          <DialogDescription>
+            The new name shows in the sidebar and anywhere the thread is shared.
+          </DialogDescription>
         </DialogHeader>
 
         <form
@@ -109,7 +111,13 @@ type BulkDeleteDialogProps = {
   onDeleted: () => void;
 };
 
-export function BulkDeleteDialog({ open, threadIds, runningCount, onOpenChange, onDeleted }: BulkDeleteDialogProps) {
+export function BulkDeleteDialog({
+  open,
+  threadIds,
+  runningCount,
+  onOpenChange,
+  onDeleted,
+}: BulkDeleteDialogProps) {
   const { data: preferences } = useSuspenseQuery(convexQuery(api.functions.users.getCurrentUserPreferences));
   const deleteThread = useMutation(api.functions.threads.deleteThread);
   const [deleteAttachments, setDeleteAttachments] = useState(false);

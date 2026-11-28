@@ -56,7 +56,13 @@ function search(overrides: Partial<LibrarySearch> = {}): LibrarySearch {
 
 describe("librarySearchSchema", () => {
   test("falls back to defaults for invalid values", () => {
-    const parsed = librarySearchSchema.parse({ view: "nope", size: 13, from: "yesterday", msgMin: -2, page: 0 });
+    const parsed = librarySearchSchema.parse({
+      view: "nope",
+      size: 13,
+      from: "yesterday",
+      msgMin: -2,
+      page: 0,
+    });
     expect(parsed).toMatchObject({ view: "all", size: 25, from: undefined, msgMin: undefined, page: 1 });
   });
 });
@@ -90,7 +96,10 @@ describe("matchesFilters", () => {
   });
 
   test("filters dates by creation time when asked", () => {
-    const row = thread({ _creationTime: new Date(2025, 5, 1).getTime(), updatedAt: new Date(2026, 0, 20).getTime() });
+    const row = thread({
+      _creationTime: new Date(2025, 5, 1).getTime(),
+      updatedAt: new Date(2026, 0, 20).getTime(),
+    });
     expect(matchesFilters(row, search({ from: "2026-01-01" }))).toBe(true);
     expect(matchesFilters(row, search({ date: "created", from: "2026-01-01" }))).toBe(false);
   });
@@ -118,7 +127,9 @@ describe("getViewCounts", () => {
 describe("countPopoverFilters", () => {
   test("counts a range once, whichever ends are set", () => {
     expect(countPopoverFilters(search())).toBe(0);
-    expect(countPopoverFilters(search({ status: "error", from: "2026-01-01", to: "2026-01-02", msgMax: 3 }))).toBe(3);
+    expect(
+      countPopoverFilters(search({ status: "error", from: "2026-01-01", to: "2026-01-02", msgMax: 3 })),
+    ).toBe(3);
   });
 });
 

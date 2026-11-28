@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { backfillThreadMessageCount } from "./migrations";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -323,6 +323,41 @@ describe("message counts through the real mutations", () => {
 
     expect(await getCounts(t, legacy)).toEqual({ messages: 301, attachments: 1 });
     expect(await getCounts(t, counted)).toEqual({ messages: 7, attachments: 3 });
+  });
+  test("the backfill keeps its totals right when counted messages are deleted mid-count", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const threadId = await insertThread(t);
+    const early = await t.run(async (ctx) => {
+      const attachmentId = await insertAttachment(ctx, threadId, "a.png");
+      const first = await insertMessage(ctx, threadId, [attachmentId]);
+      for (let index = 0; index < 299; index += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- Test setup; order doesn't matter.
+        await insertMessage(ctx, threadId);
+      }
+      return first;
+    });
+
+    // Count the first page only; the next page waits on the scheduler.
+    await t.mutation(internal.migrations.countThreadMessagesPage, { threadId });
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill).toMatchObject({
+      messages: 256,
+      attachments: 1,
+    });
+
+    await t.run(async (rawCtx) => {
+      const ctx = triggers.wrapDB(rawCtx);
+      await ctx.db.delete(early);
+      await insertMessage(ctx, threadId);
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const thread = await t.run((ctx) => ctx.db.get(threadId));
+    expect({ messages: thread?.messageCount, attachments: thread?.attachmentCount }).toEqual({
+      messages: 300,
+      attachments: 0,
+    });
+    expect(thread?.messageCountBackfill).toBeUndefined();
   });
 });
 

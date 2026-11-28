@@ -1955,10 +1955,15 @@ export const deleteMessageAndBelow = authenticatedMutation({
     for (const message of messagesToDelete) {
       await ctx.rawDb.delete("messages", message._id);
     }
-    await adjustThreadCounts(ctx.db, args.threadId, {
-      messages: -messagesToDelete.length,
-      attachments: -messagesToDelete.reduce((total, message) => total + message.attachments.length, 0),
-    });
+    await adjustThreadCounts(
+      ctx.db,
+      args.threadId,
+      messagesToDelete.map((message) => ({
+        creationTime: message._creationTime,
+        messages: -1,
+        attachments: -message.attachments.length,
+      })),
+    );
 
     const remainingUserMessages = graph.users.filter((message) => !deletedMessageIds.has(message._id));
 

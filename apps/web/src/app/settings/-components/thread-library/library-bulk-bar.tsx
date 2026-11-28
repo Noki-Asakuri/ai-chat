@@ -64,7 +64,7 @@ export function LibraryBulkBar(props: LibraryBulkBarProps) {
         inert={!open}
         data-open={open}
         className={cn(
-          "absolute bottom-0 left-1/2 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-0.5 rounded-xl sm:gap-1 border bg-popover/95 p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 backdrop-blur",
+          "absolute bottom-0 left-1/2 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover/95 p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 backdrop-blur sm:gap-1",
           "translate-y-3 opacity-0 transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none",
           "data-[open=true]:pointer-events-auto data-[open=true]:translate-y-0 data-[open=true]:opacity-100",
         )}
@@ -116,7 +116,9 @@ export function LibraryBulkBar(props: LibraryBulkBarProps) {
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={props.pending}
-            render={<Button variant="ghost" size="icon-sm" className="size-8 sm:hidden" aria-label="More actions" />}
+            render={
+              <Button variant="ghost" size="icon-sm" className="size-8 sm:hidden" aria-label="More actions" />
+            }
           >
             <EllipsisIcon />
           </DropdownMenuTrigger>
@@ -155,7 +157,10 @@ export function LibraryBulkBar(props: LibraryBulkBarProps) {
             {props.groups.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
               {props.groups.map((group) => (
-                <DropdownMenuItem key={group._id} onClick={() => props.onAction({ type: "move", groupId: group._id })}>
+                <DropdownMenuItem
+                  key={group._id}
+                  onClick={() => props.onAction({ type: "move", groupId: group._id })}
+                >
                   <span
                     aria-hidden="true"
                     className={cn("mx-1 size-2 shrink-0 rounded-full", props.groupColors.get(group._id)?.dot)}
@@ -169,12 +174,24 @@ export function LibraryBulkBar(props: LibraryBulkBarProps) {
 
         <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
 
-        <BarButton Icon={Trash2Icon} label="Delete" destructive disabled={props.pending} onClick={props.onDelete} />
+        <BarButton
+          Icon={Trash2Icon}
+          label="Delete"
+          destructive
+          disabled={props.pending}
+          onClick={props.onDelete}
+        />
 
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" className="size-8" aria-label="Clear selection" onClick={props.onClear} />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-8"
+                aria-label="Clear selection"
+                onClick={props.onClear}
+              />
             }
           >
             {props.pending ? <Loader2Icon className="animate-spin" /> : <XIcon />}

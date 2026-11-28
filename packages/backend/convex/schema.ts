@@ -402,6 +402,11 @@ export default defineSchema(
       messageCount: v.optional(v.number()),
       // Files across the thread's messages, kept current like `messageCount`.
       attachmentCount: v.optional(v.number()),
+      // Set while the backfill is counting this thread: totals for the messages up to `countedThrough`
+      // (a `_creationTime`). The trigger corrects them when a message already counted changes.
+      messageCountBackfill: v.optional(
+        v.object({ countedThrough: v.number(), messages: v.number(), attachments: v.number() }),
+      ),
 
       latestModel: v.string(),
       latestModelParams: AISDKModelParams,

@@ -495,7 +495,8 @@ type CountInputProps = {
 };
 
 function CountInput({ label, placeholder, value, onChange }: CountInputProps) {
-  const [draft, setDraft] = useDraftValue(value === undefined ? "" : String(value), (next) =>
+  // Flushed on blur: closing Filters unmounts this input, which would drop a draft still waiting to commit.
+  const [draft, setDraft, flush] = useDraftValue(value === undefined ? "" : String(value), (next) =>
     onChange(parseCount(next)),
   );
 
@@ -508,6 +509,7 @@ function CountInput({ label, placeholder, value, onChange }: CountInputProps) {
       aria-label={label}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
+      onBlur={flush}
     />
   );
 }

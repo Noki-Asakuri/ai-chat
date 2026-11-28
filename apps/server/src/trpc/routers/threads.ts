@@ -72,6 +72,8 @@ export const threadRouter = router({
     await convexClient.mutation(api.functions.threads.updateThreadTitle, {
       threadId: threadId,
       title: REGENERATING_TITLE,
+      // Not over a title saved since we read it, like an overlapping regeneration's result.
+      onlyIfTitle: title,
     });
 
     try {

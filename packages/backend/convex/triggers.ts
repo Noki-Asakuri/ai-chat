@@ -6,32 +6,54 @@ import { internalMutation as rawInternalMutation, type MutationCtx } from "./_ge
 
 export const triggers = new Triggers<DataModel>();
 
-export type ThreadCountDelta = { messages: number; attachments: number };
-type ThreadCountPatch = Partial<Pick<Doc<"threads">, "messageCount" | "attachmentCount">>;
+/** How one message write moves its thread's counts. `creationTime` is the message's `_creationTime`. */
+export type ThreadCountChange = { creationTime: number; messages: number; attachments: number };
+type ThreadCountPatch = Partial<
+  Pick<Doc<"threads">, "messageCount" | "attachmentCount" | "messageCountBackfill">
+>;
 
 /**
- * Moves a thread's stored counts by `delta`. A count that isn't stored yet is left alone:
- * the `backfillThreadMessageCounts` migration counts it from scratch, so adjusting it here would double count.
+ * Applies message writes to a thread's stored counts. A count that isn't stored yet is left alone, because the
+ * `backfillThreadMessageCounts` migration counts it from scratch. While that backfill is running, changes to
+ * messages it has already counted correct its running totals instead; later messages it will still reach.
  */
 export async function adjustThreadCounts(
   db: MutationCtx["db"],
   threadId: Id<"threads">,
-  delta: ThreadCountDelta,
+  changes: ReadonlyArray<ThreadCountChange>,
 ): Promise<void> {
-  if (delta.messages === 0 && delta.attachments === 0) return;
+  const relevant = changes.filter((change) => change.messages !== 0 || change.attachments !== 0);
+  if (relevant.length === 0) return;
 
   const thread = await db.get("threads", threadId);
   if (!thread) return;
 
-  const patch: ThreadCountPatch = {};
-  if (delta.messages !== 0 && thread.messageCount !== undefined) {
-    patch.messageCount = Math.max(0, thread.messageCount + delta.messages);
-  }
-  if (delta.attachments !== 0 && thread.attachmentCount !== undefined) {
-    patch.attachmentCount = Math.max(0, thread.attachmentCount + delta.attachments);
-  }
-  if (patch.messageCount === undefined && patch.attachmentCount === undefined) return;
+  const sum = (list: ReadonlyArray<ThreadCountChange>, key: "messages" | "attachments") =>
+    list.reduce((total, change) => total + change[key], 0);
 
+  const patch: ThreadCountPatch = {};
+  const messages = sum(relevant, "messages");
+  const attachments = sum(relevant, "attachments");
+  if (messages !== 0 && thread.messageCount !== undefined) {
+    patch.messageCount = Math.max(0, thread.messageCount + messages);
+  }
+  if (attachments !== 0 && thread.attachmentCount !== undefined) {
+    patch.attachmentCount = Math.max(0, thread.attachmentCount + attachments);
+  }
+
+  const progress = thread.messageCountBackfill;
+  if (progress) {
+    const counted = relevant.filter((change) => change.creationTime <= progress.countedThrough);
+    if (counted.length > 0) {
+      patch.messageCountBackfill = {
+        countedThrough: progress.countedThrough,
+        messages: Math.max(0, progress.messages + sum(counted, "messages")),
+        attachments: Math.max(0, progress.attachments + sum(counted, "attachments")),
+      };
+    }
+  }
+
+  if (Object.keys(patch).length === 0) return;
   await db.patch("threads", threadId, patch);
 }
 
@@ -41,23 +63,31 @@ export async function adjustThreadCounts(
 // copied from its parent.
 triggers.register("messages", async (ctx, change) => {
   if (change.operation === "insert") {
-    await adjustThreadCounts(ctx.db, change.newDoc.threadId, {
-      messages: 1,
-      attachments: change.newDoc.attachments.length,
-    });
+    await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
+      {
+        creationTime: change.newDoc._creationTime,
+        messages: 1,
+        attachments: change.newDoc.attachments.length,
+      },
+    ]);
     return;
   }
 
   if (change.operation === "delete") {
-    await adjustThreadCounts(ctx.db, change.oldDoc.threadId, {
-      messages: -1,
-      attachments: -change.oldDoc.attachments.length,
-    });
+    await adjustThreadCounts(ctx.db, change.oldDoc.threadId, [
+      {
+        creationTime: change.oldDoc._creationTime,
+        messages: -1,
+        attachments: -change.oldDoc.attachments.length,
+      },
+    ]);
     return;
   }
 
   const attachments = change.newDoc.attachments.length - change.oldDoc.attachments.length;
-  await adjustThreadCounts(ctx.db, change.newDoc.threadId, { messages: 0, attachments });
+  await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
+    { creationTime: change.newDoc._creationTime, messages: 0, attachments },
+  ]);
 });
 
 // `rawDb` skips triggers. Bulk message writes use it, because the wrapped writer reads each document it

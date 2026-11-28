@@ -1,4 +1,11 @@
-import { CircleCheckIcon, LayersIcon, MessageSquareIcon, PinIcon, Share2Icon, type LucideIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  LayersIcon,
+  MessageSquareIcon,
+  PinIcon,
+  Share2Icon,
+  type LucideIcon,
+} from "lucide-react";
 
 import { LIBRARY_VIEWS, type LibraryView, type ViewCounts } from "./library-search";
 
@@ -46,9 +53,7 @@ type LibraryOverviewProps = {
 /** The views double as the page's summary: each tile shows how many threads match the other filters. */
 export function LibraryOverview({ view, counts, onViewChange }: LibraryOverviewProps) {
   return (
-    <fieldset
-      className="-mx-4 flex min-w-0 snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 @2xl:grid @2xl:grid-cols-3 @2xl:overflow-visible @2xl:pb-0 @5xl:grid-cols-5"
-    >
+    <fieldset className="-mx-4 flex min-w-0 snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 @2xl:grid @2xl:grid-cols-3 @2xl:overflow-visible @2xl:pb-0 @5xl:grid-cols-5">
       <legend className="sr-only">Thread view</legend>
       {LIBRARY_VIEWS.map((item) => {
         const tile = VIEW_TILES[item];
@@ -64,14 +69,17 @@ export function LibraryOverview({ view, counts, onViewChange }: LibraryOverviewP
             className={cn(
               "group flex min-w-36 shrink-0 snap-start items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-150 outline-none",
               "hover:border-foreground/20 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50",
-              checked && "border-primary/50 bg-primary/5 shadow-xs ring-1 ring-primary/30 hover:border-primary/50 hover:bg-primary/5",
+              checked &&
+                "border-primary/50 bg-primary/5 shadow-xs ring-1 ring-primary/30 hover:border-primary/50 hover:bg-primary/5",
             )}
           >
             <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-md", tile.tone)}>
               <tile.Icon aria-hidden="true" className="size-4.5" />
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-lg leading-6 font-semibold tabular-nums">{format.number(counts[item])}</span>
+              <span className="text-lg leading-6 font-semibold tabular-nums">
+                {format.number(counts[item])}
+              </span>
               <span className="truncate text-xs text-muted-foreground">
                 <span className="font-medium text-foreground/80">{tile.label}</span>
                 <span className="hidden @7xl:inline"> · {tile.hint}</span>
