@@ -36,27 +36,29 @@ export function getNewChatInitialProfile({
 }
 
 /**
- * The profile a message is sent with. A profile named in the message or picked by hand wins.
- * A new chat, or a thread that never saved a profile, uses its group's default, read from the
- * profiles as they are now. If they can't be loaded this throws, so the message isn't sent and
- * saved with no profile when its group has one.
+ * The profile a message is sent with. A profile named in the message or picked by hand wins,
+ * then the one the thread saved (null is a saved "none"), read fresh at send time. A new chat, or
+ * a thread that never saved a profile (`savedProfileId` undefined), uses its group's default,
+ * read from the profiles as they are now. If they can't be loaded this throws, so the message
+ * isn't sent and saved with no profile when its group has one.
  */
 export async function resolveMessageProfile({
   messageProfileId,
   currentProfileId,
   chosen,
-  needsGroupDefault,
+  savedProfileId,
   groupId,
   loadLibrary,
 }: {
   messageProfileId: Id<"profiles"> | null;
   currentProfileId: Id<"profiles"> | null;
   chosen: boolean;
-  needsGroupDefault: boolean;
+  savedProfileId: Id<"profiles"> | null | undefined;
   groupId: Id<"groups"> | null;
   loadLibrary: () => Promise<ProfileLibrary>;
 }): Promise<Id<"profiles"> | null> {
   if (messageProfileId) return messageProfileId;
-  if (chosen || !needsGroupDefault) return currentProfileId;
+  if (chosen) return currentProfileId;
+  if (savedProfileId !== undefined) return savedProfileId;
   return getGroupDefaultProfileId(await loadLibrary(), groupId);
 }

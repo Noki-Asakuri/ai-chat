@@ -22,6 +22,7 @@ export function ConfigStoreProvider(props: ConfigStoreProviderProps) {
     return createConfigStore({
       ...props.initialState,
       profileChosen: initialProfile.chosen,
+      profileIsDefault: !initialProfile.chosen,
       modelParams: { ...props.initialState.modelParams, profile: initialProfile.profile },
     });
   });

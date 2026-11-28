@@ -22,10 +22,11 @@ type SyncThreadModelConfigOptions = {
 export function useSyncThreadModelConfig() {
   const params = useParams({ from: "/_chat/threads/$threadId", shouldThrow: false });
 
-  const { model, modelParams } = useConfigStore(
+  const { model, modelParams, profileIsDefault } = useConfigStore(
     useShallow((state) => ({
       model: state.model,
       modelParams: state.modelParams,
+      profileIsDefault: state.profileIsDefault,
     })),
   );
 
@@ -37,9 +38,12 @@ export function useSyncThreadModelConfig() {
     const nextModelParams = {
       ...modelParams,
       ...options.modelParams,
+      // A group default this thread never saved stays unsaved, so the thread keeps following it.
       profile:
         options.modelParams?.profile === undefined
-          ? modelParams.profile
+          ? profileIsDefault
+            ? undefined
+            : modelParams.profile
           : options.modelParams.profile,
     };
 

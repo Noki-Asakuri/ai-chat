@@ -82,6 +82,8 @@ export function useSendChatMessage() {
     if (profileId && profileId !== modelParams.profile) {
       configStore.chooseProfile(profileId);
       if (threadId) void syncThreadModelConfig({ threadId, modelParams: { profile: profileId } });
+      // A new chat keeps the pick with its unsent draft, as the picker does.
+      else threadStoreActions.rememberNewChatProfile(profileId);
     }
 
     // A message can be just attachments, with no text.
@@ -111,7 +113,7 @@ export function useSendChatMessage() {
           currentProfileId: modelParams.profile,
           chosen: configStoreApi.getState().profileChosen,
           // A thread that never saved a profile still follows its group's default.
-          needsGroupDefault: !threadMeta || threadMeta.latestModelParams.profile === undefined,
+          savedProfileId: threadMeta?.latestModelParams.profile,
           groupId: threadMeta ? threadMeta.groupId : newChatGroupId,
           loadLibrary: () => queryClient.query(profileLibraryQuery),
         });

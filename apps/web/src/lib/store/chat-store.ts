@@ -53,7 +53,7 @@ export type ChatStore = {
   retainCompatibleEditAttachments: (modelId: string) => void;
 
   resetInput: () => void;
-  /** Puts back a draft that couldn't be sent, unless a new one was started meanwhile. */
+  /** Puts back a draft that couldn't be sent, ahead of anything typed since, so neither is lost. */
   restoreDraft: (draft: { input: string; attachments: UserAttachment[] }) => void;
 
   textareaHeight: number;
@@ -192,11 +192,10 @@ export const useChatStore = create<ChatStore>()(
 
       resetInput: () => set({ input: "", attachments: [] }),
       restoreDraft: (draft) =>
-        set((state) =>
-          state.input || state.attachments.length > 0
-            ? state
-            : { input: draft.input, attachments: draft.attachments },
-        ),
+        set((state) => ({
+          input: state.input ? `${draft.input}\n\n${state.input}` : draft.input,
+          attachments: [...draft.attachments, ...state.attachments],
+        })),
 
       // Default: 147px + 8px (positon bottom) + 16px (padding above)
       textareaHeight: 147 + 8 + 16,

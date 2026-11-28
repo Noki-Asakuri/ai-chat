@@ -58,7 +58,7 @@ describe("resolveMessageProfile", () => {
     messageProfileId: null,
     currentProfileId: null,
     chosen: false,
-    needsGroupDefault: true,
+    savedProfileId: undefined,
     groupId: coding,
   };
 
@@ -73,11 +73,13 @@ describe("resolveMessageProfile", () => {
     expect(await resolveMessageProfile({ ...base, loadLibrary: async () => library })).toBe(reviewer);
   });
 
-  test("a thread that saved a profile keeps it", async () => {
+  test("a thread that saved a profile keeps it, even if the composer hasn't caught up", async () => {
     const loadLibrary = mock(async () => library);
     expect(
-      await resolveMessageProfile({ ...base, needsGroupDefault: false, currentProfileId: writer, loadLibrary }),
+      await resolveMessageProfile({ ...base, savedProfileId: writer, currentProfileId: null, loadLibrary }),
     ).toBe(writer);
+    // A saved "none" is kept too, rather than replaced by the group's default.
+    expect(await resolveMessageProfile({ ...base, savedProfileId: null, loadLibrary })).toBeNull();
     expect(loadLibrary).not.toHaveBeenCalled();
   });
 

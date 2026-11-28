@@ -32,6 +32,21 @@ describe("config store profile", () => {
     expect(store.getState().modelParams.profile).toBe(writer);
     expect(store.getState().profileChosen).toBe(false);
   });
+
+  test("only a group default filled in here is marked unsaved", () => {
+    const store = createConfigStore({});
+
+    store.getState().applyDefaultProfile(coder);
+    expect(store.getState().profileIsDefault).toBe(true);
+
+    // A thread that saved a profile, even "none", is no longer following a default.
+    store.getState().setServerState({ modelParams: { profile: null } });
+    expect(store.getState().profileIsDefault).toBe(false);
+
+    store.getState().applyDefaultProfile(writer);
+    store.getState().chooseProfile(writer);
+    expect(store.getState().profileIsDefault).toBe(false);
+  });
 });
 
 describe("new chat profile memory", () => {

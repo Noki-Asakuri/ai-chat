@@ -20,7 +20,8 @@ export const threadRouter = router({
         threadId: threadIdSchema.optional(),
         model: z.string(),
         modelParams: chatModelParamsSchema.extend({
-          profile: profileIdSchema.nullish().default(null),
+          // Left out when the thread follows its group's default; null means no profile.
+          profile: profileIdSchema.nullish(),
         }),
       }),
     )

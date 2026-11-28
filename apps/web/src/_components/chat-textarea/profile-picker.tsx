@@ -13,7 +13,7 @@ import {
   createComboboxController,
 } from "@ui-sdk/react/combobox";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useHydrated, useParams } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon, SearchIcon, Settings2Icon, UserRoundIcon, UserRoundXIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -69,8 +69,12 @@ export function useChatProfile() {
 
   // A thread belongs to its own group (null is Ungrouped), whatever the sidebar is showing.
   const groupId = threadId ? (threadMeta?.groupId ?? null) : activeGroupId;
+  // A new chat's group comes from this browser's storage, which the server can't read, so its
+  // profile only shows once the page is hydrated; both renders show the plain button until then.
+  const hydrated = useHydrated();
+  const knowsGroup = Boolean(threadId) || hydrated;
   // A deleted profile can still be saved on an old thread; it sends nothing, so show it as none.
-  const profile = library?.profiles.find((item) => item._id === profileId) ?? null;
+  const profile = knowsGroup ? (library?.profiles.find((item) => item._id === profileId) ?? null) : null;
 
   return {
     library,

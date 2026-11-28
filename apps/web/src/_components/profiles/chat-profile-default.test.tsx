@@ -84,10 +84,10 @@ beforeEach(() => {
 // Unmounting queues a React scheduler task; let it run before the shared setup removes the DOM.
 afterEach(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
-function renderChat(children: React.ReactNode) {
+function renderChat(children: React.ReactNode, { libraryLoaded = true } = {}) {
   const store = createConfigStore({ model: "google/gemini-2.5-pro" });
   const queryClient = new QueryClient();
-  queryClient.setQueryData(LIBRARY_KEY, library);
+  if (libraryLoaded) queryClient.setQueryData(LIBRARY_KEY, library);
 
   render(
     <QueryClientProvider client={queryClient}>
@@ -126,6 +126,17 @@ describe("NewChatProfileDefault", () => {
 
     act(() => store.getState().chooseProfile(null));
     act(() => useThreadStore.getState().setActiveGroupId(writing));
+
+    await waitFor(() => expect(store.getState().modelParams.profile).toBe(writer));
+    expect(store.getState().profileChosen).toBe(false);
+  });
+
+  test("a group change while the profiles load still replaces a hand pick once they arrive", async () => {
+    const { store } = renderChat(<NewChatProfileDefault />, { libraryLoaded: false });
+    act(() => {
+      store.getState().chooseProfile(reviewer);
+      useThreadStore.getState().setActiveGroupId(writing);
+    });
 
     await waitFor(() => expect(store.getState().modelParams.profile).toBe(writer));
     expect(store.getState().profileChosen).toBe(false);

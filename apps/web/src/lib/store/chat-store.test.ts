@@ -34,15 +34,15 @@ describe("restoreDraft", () => {
     chatStoreActions.resetInput();
   });
 
-  test("keeps a new draft typed while the send waited", async () => {
+  test("keeps both the unsent draft and one typed while the send waited", async () => {
     const { chatStoreActions, useChatStore } = await import("./chat-store");
-    chatStoreActions.resetInput();
-    chatStoreActions.setInput("newer");
+    const newer: UserAttachment = { id: "u2", file: new File(["y"], "b.png"), type: "image" };
+    useChatStore.setState({ input: "newer", attachments: [newer] });
 
     chatStoreActions.restoreDraft({ input: "hello", attachments: [file] });
 
-    expect(useChatStore.getState().input).toBe("newer");
-    expect(useChatStore.getState().attachments).toEqual([]);
+    expect(useChatStore.getState().input).toBe("hello\n\nnewer");
+    expect(useChatStore.getState().attachments.map((a) => a.id)).toEqual(["u1", "u2"]);
     chatStoreActions.resetInput();
   });
 });

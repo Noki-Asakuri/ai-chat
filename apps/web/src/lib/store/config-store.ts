@@ -16,6 +16,11 @@ type ChatConfig = {
   modelParams: ModelParams;
   /** The profile was picked by hand in this chat, so a group default must not replace it. */
   profileChosen: boolean;
+  /**
+   * The profile is a group default filled in on the client, not one this chat saved. Syncing the
+   * thread's other settings leaves it out, so the thread keeps following its group's default.
+   */
+  profileIsDefault: boolean;
 
   pref: "enter" | "ctrlEnter";
 
@@ -64,12 +69,17 @@ export function createConfigStore(initialState: ConfigServerState) {
       set((state) => ({ modelParams: { ...state.modelParams, ...modelParams } })),
 
     profileChosen: false,
+    profileIsDefault: false,
     chooseProfile: (profile) =>
-      set((state) => ({ profileChosen: true, modelParams: { ...state.modelParams, profile } })),
+      set((state) => ({
+        profileChosen: true,
+        profileIsDefault: false,
+        modelParams: { ...state.modelParams, profile },
+      })),
     applyDefaultProfile: (profile, options) =>
       set((state) => {
         if (state.profileChosen && !options?.force) return state;
-        return { profileChosen: false, modelParams: { ...state.modelParams, profile } };
+        return { profileChosen: false, profileIsDefault: true, modelParams: { ...state.modelParams, profile } };
       }),
 
     wrapline: false,
@@ -87,10 +97,13 @@ export function createConfigStore(initialState: ConfigServerState) {
     setFavoriteModels: (favoriteModels) => set({ favoriteModels }),
 
     setServerState: (nextState) =>
-      set((state) => ({
-        ...nextState,
-        modelParams: { ...state.modelParams, ...nextState.modelParams },
-      })),
+      set((state) => {
+        const savedProfile = nextState.modelParams?.profile !== undefined;
+        return Object.assign({}, nextState, {
+          modelParams: { ...state.modelParams, ...nextState.modelParams },
+          profileIsDefault: savedProfile ? false : state.profileIsDefault,
+        });
+      }),
 
     ...initialState,
     modelParams: { effort: "medium", webSearch: false, profile: null, ...initialState.modelParams },
