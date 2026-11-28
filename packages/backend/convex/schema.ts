@@ -400,6 +400,8 @@ export default defineSchema(
       messageGraphVersion: v.optional(v.number()),
       // Maintained by the messages trigger in `triggers.ts`; missing until backfilled.
       messageCount: v.optional(v.number()),
+      // Files across the thread's messages, kept current like `messageCount`.
+      attachmentCount: v.optional(v.number()),
 
       latestModel: v.string(),
       latestModelParams: AISDKModelParams,

@@ -1,9 +1,10 @@
 /* oxlint-disable no-await-in-loop -- Migration writes are intentionally sequenced within each batch. */
 import { Migrations } from "@convex-dev/migrations";
+import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
 import type { DataModel, Doc } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 
 import { DEFAULT_THREAD_MODEL, mergeUserPreferences } from "./functions/users";
 import { backfillModelTokens, isHistoricalBranchCopy, recordStatisticsMessage, recordStatisticsThread } from "./functions/statistics";
@@ -499,23 +500,64 @@ export const runBackfillMessageGraphs = migrations.runner([
   internal.migrations.markMigratedMessageGraphs,
 ]);
 
-// Stores each thread's message count; the messages trigger in `triggers.ts` keeps it current after that.
+const MESSAGE_COUNT_PAGE_SIZE = 256;
+
+/**
+ * Stores a thread's message and attachment counts; the messages trigger in `triggers.ts` keeps them current
+ * after that. A long thread can hold more messages than one transaction may read, so the messages are counted
+ * a page at a time, each page in its own scheduled transaction.
+ */
 export async function backfillThreadMessageCount(ctx: MutationCtx, thread: Doc<"threads">): Promise<void> {
-  if (thread.messageCount !== undefined) return;
+  if (thread.messageCount !== undefined && thread.attachmentCount !== undefined) return;
 
-  const messages = await ctx.db
-    .query("messages")
-    .withIndex("by_threadId", (q) => q.eq("threadId", thread._id))
-    .collect();
-
-  await ctx.db.patch(thread._id, { messageCount: messages.length });
+  await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, {
+    threadId: thread._id,
+    cursor: null,
+    messages: 0,
+    attachments: 0,
+  });
 }
+
+// Messages added while the count runs sort after the cursor, so they are counted. A message deleted behind the
+// cursor before the last page would be counted anyway; the window is a few transactions long.
+export const countThreadMessagesPage = internalMutation({
+  args: {
+    threadId: v.id("threads"),
+    cursor: v.union(v.string(), v.null()),
+    messages: v.number(),
+    attachments: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("messages")
+      .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+      .paginate({ cursor: args.cursor, numItems: MESSAGE_COUNT_PAGE_SIZE });
+
+    const messages = args.messages + page.page.length;
+    const attachments =
+      args.attachments + page.page.reduce((total, message) => total + message.attachments.length, 0);
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, {
+        threadId: args.threadId,
+        cursor: page.continueCursor,
+        messages,
+        attachments,
+      });
+      return null;
+    }
+
+    const thread = await ctx.db.get("threads", args.threadId);
+    if (!thread || (thread.messageCount !== undefined && thread.attachmentCount !== undefined)) return null;
+
+    await ctx.db.patch("threads", args.threadId, { messageCount: messages, attachmentCount: attachments });
+    return null;
+  },
+});
 
 export const backfillThreadMessageCounts = migrations.define({
   table: "threads",
-  // One thread per batch: a thread's messages are read in full, and several long threads together
-  // could pass the transaction read limit.
-  batchSize: 1,
   migrateOne: backfillThreadMessageCount,
 });
 

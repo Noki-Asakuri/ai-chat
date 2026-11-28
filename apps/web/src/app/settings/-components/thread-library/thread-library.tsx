@@ -11,7 +11,14 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { ThreadDeleteDialog } from "@/components/threads/thread-delete-dialog";
 import { ThreadShareDialog } from "@/components/threads/thread-share-dialog";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { toast } from "@/components/ui/toast";
 
 import { getGroupColors } from "./group-colors";
@@ -32,6 +39,7 @@ import {
   sortThreads,
   type LibrarySearch,
   type LibraryThread,
+  type ThreadLibrary as ThreadLibraryData,
 } from "./library-search";
 import { LibraryTable, type ThreadRowActions } from "./library-table";
 import { LibraryToolbar } from "./library-toolbar";
@@ -61,10 +69,15 @@ function plural(count: number): string {
 
 export const threadLibraryQuery = convexQuery(api.functions.threads.listThreadLibrary, {});
 
+// The query returns rows in chunks to stay under Convex's array size limit.
+function selectLibrary(library: ThreadLibraryData) {
+  return { groups: library.groups, threads: library.threadChunks.flat() };
+}
+
 export function ThreadLibrary() {
   const routeSearch = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
-  const { data } = useSuspenseQuery(threadLibraryQuery);
+  const { data } = useSuspenseQuery({ ...threadLibraryQuery, select: selectLibrary });
   // A group filter for a group that no longer exists (deleted, or an old bookmark) would hide every
   // thread while the toolbar has no name to show for it, so it falls back to all groups.
   const groupIsKnown =
@@ -102,7 +115,10 @@ export function ThreadLibrary() {
     setSelected(new Set());
   }
 
-  const groupTitles = useMemo(() => new Map(data.groups.map((group) => [group._id, group.title])), [data.groups]);
+  const groupTitles = useMemo(
+    () => new Map(data.groups.map((group) => [group._id, group.title])),
+    [data.groups],
+  );
   const groupColors = useMemo(() => getGroupColors(data.groups.map((group) => group._id)), [data.groups]);
 
   const filtered = useMemo(
@@ -122,12 +138,16 @@ export function ThreadLibrary() {
   );
   const page = paginate(visible, search.page, search.size);
   const uncountedCount = useMemo(
-    () => data.threads.filter((thread) => thread.messageCount === null).length,
+    () =>
+      data.threads.filter((thread) => thread.messageCount === null || thread.attachmentCount === null).length,
     [data.threads],
   );
 
   // Threads that were deleted, or moved out of view by an action, drop out of the selection on their own.
-  const selectedRows = useMemo(() => visible.filter((thread) => selected.has(thread._id)), [selected, visible]);
+  const selectedRows = useMemo(
+    () => visible.filter((thread) => selected.has(thread._id)),
+    [selected, visible],
+  );
   const selectedIds = useMemo(() => new Set(selectedRows.map((thread) => thread._id)), [selectedRows]);
 
   function updateSearch(patch: Partial<LibrarySearch>) {
@@ -207,7 +227,8 @@ export function ThreadLibrary() {
           ? ` to ${action.groupId === null ? "Ungrouped" : (groupTitles.get(action.groupId) ?? "the group")}`
           : "";
       toast.success(`${verb.done} ${plural(updated)}${destination}`, {
-        description: skipped > 0 ? `${plural(skipped)} skipped because the change didn't apply to them.` : undefined,
+        description:
+          skipped > 0 ? `${plural(skipped)} skipped because the change didn't apply to them.` : undefined,
       });
     });
   }
@@ -238,7 +259,9 @@ export function ThreadLibrary() {
       const mutation = thread.settled ? unsettleThread : settleThread;
       const [, error] = await tryCatch(mutation({ threadId: thread._id }));
       if (error) {
-        toast.error(`Couldn't ${thread.settled ? "unsettle" : "settle"} the thread`, { description: error.message });
+        toast.error(`Couldn't ${thread.settled ? "unsettle" : "settle"} the thread`, {
+          description: error.message,
+        });
       }
     },
     move: async (thread, groupId) => {
@@ -270,7 +293,9 @@ export function ThreadLibrary() {
             <MessagesSquareIcon />
           </EmptyMedia>
           <EmptyTitle>No threads yet</EmptyTitle>
-          <EmptyDescription>Conversations you start show up here, ready to sort, settle or share.</EmptyDescription>
+          <EmptyDescription>
+            Conversations you start show up here, ready to sort, settle or share.
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     ) : (
@@ -288,7 +313,9 @@ export function ThreadLibrary() {
               variant="outline"
               size="sm"
               onClick={() =>
-                updateSearch(Object.fromEntries(LIBRARY_FILTER_KEYS.map((key) => [key, LIBRARY_SEARCH_DEFAULTS[key]])))
+                updateSearch(
+                  Object.fromEntries(LIBRARY_FILTER_KEYS.map((key) => [key, LIBRARY_SEARCH_DEFAULTS[key]])),
+                )
               }
             >
               Clear search and filters
@@ -300,7 +327,11 @@ export function ThreadLibrary() {
 
   return (
     <div className="@container flex min-w-0 flex-col gap-4">
-      <LibraryOverview view={search.view} counts={viewCounts} onViewChange={(view) => updateSearch({ view })} />
+      <LibraryOverview
+        view={search.view}
+        counts={viewCounts}
+        onViewChange={(view) => updateSearch({ view })}
+      />
 
       <LibraryToolbar
         search={search}
@@ -353,7 +384,11 @@ export function ThreadLibrary() {
       )}
 
       {dialog?.type === "rename" && (
-        <RenameThreadDialog threadId={dialog.thread._id} title={dialog.thread.title} onClose={() => setDialog(null)} />
+        <RenameThreadDialog
+          threadId={dialog.thread._id}
+          title={dialog.thread.title}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.type === "share" && (
         <ThreadShareDialog

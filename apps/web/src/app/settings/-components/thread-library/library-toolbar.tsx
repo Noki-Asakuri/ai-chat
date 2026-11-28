@@ -5,7 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { UNGROUPED_COLOR } from "./group-colors";
@@ -154,8 +162,14 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         </InputGroup>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={search.group} onValueChange={(value) => value !== null && onChange({ group: value })}>
-            <SelectTrigger aria-label="Filter by group" className="h-9 min-w-0 flex-1 @3xl:w-44 @3xl:flex-none">
+          <Select
+            value={search.group}
+            onValueChange={(value) => value !== null && onChange({ group: value })}
+          >
+            <SelectTrigger
+              aria-label="Filter by group"
+              className="h-9 min-w-0 flex-1 @3xl:w-44 @3xl:flex-none"
+            >
               <SelectValue>
                 {(value: string) => {
                   const dot = value === UNGROUPED ? UNGROUPED_COLOR.dot : groupColors.get(value)?.dot;
@@ -195,12 +209,16 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         <p aria-live="polite" className="text-xs text-muted-foreground @3xl:ml-auto">
           {filtered ? (
             <>
-              <span className="font-medium text-foreground tabular-nums">{format.number(props.matchCount)}</span> of{" "}
-              {format.number(props.totalCount)} threads
+              <span className="font-medium text-foreground tabular-nums">
+                {format.number(props.matchCount)}
+              </span>{" "}
+              of {format.number(props.totalCount)} threads
             </>
           ) : (
             <>
-              <span className="font-medium text-foreground tabular-nums">{format.number(props.totalCount)}</span>{" "}
+              <span className="font-medium text-foreground tabular-nums">
+                {format.number(props.totalCount)}
+              </span>{" "}
               {props.totalCount === 1 ? "thread" : "threads"}
             </>
           )}
@@ -247,12 +265,18 @@ export function LibraryToolbar(props: LibraryToolbarProps) {
         </div>
       )}
 
-      {props.uncountedCount > 0 && (search.msgMin !== undefined || search.msgMax !== undefined) && (
-        <p className="text-xs text-muted-foreground">
-          {format.number(props.uncountedCount)} older {props.uncountedCount === 1 ? "thread hasn't" : "threads haven't"}{" "}
-          had {props.uncountedCount === 1 ? "its" : "their"} messages counted yet, so the message filter leaves them out.
-        </p>
-      )}
+      {props.uncountedCount > 0 &&
+        (search.msgMin !== undefined ||
+          search.msgMax !== undefined ||
+          search.attMin !== undefined ||
+          search.attMax !== undefined) && (
+          <p className="text-xs text-muted-foreground">
+            {format.number(props.uncountedCount)} older{" "}
+            {props.uncountedCount === 1 ? "thread hasn't" : "threads haven't"} had{" "}
+            {props.uncountedCount === 1 ? "its" : "their"} messages and files counted yet, so count filters
+            leave them out.
+          </p>
+        )}
     </div>
   );
 }
@@ -276,7 +300,10 @@ function FiltersPopover({ search, now, onChange }: FiltersPopoverProps) {
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="outline" className={cn("h-9 shrink-0", activeCount > 0 && "border-primary/40 bg-primary/5")} />
+          <Button
+            variant="outline"
+            className={cn("h-9 shrink-0", activeCount > 0 && "border-primary/40 bg-primary/5")}
+          />
         }
       >
         <ListFilterIcon />
@@ -420,7 +447,15 @@ function FiltersPopover({ search, now, onChange }: FiltersPopoverProps) {
   );
 }
 
-function FilterSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function FilterSection({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <fieldset className="flex flex-col gap-2 border-b px-3 py-3 last-of-type:border-b-0">
       <div className="flex min-h-6 items-center justify-between gap-2">
@@ -488,7 +523,13 @@ const SORT_LABELS = {
 } satisfies Record<LibrarySort, string>;
 
 /** The column headers sort the table, but narrow layouts hide most of them, so this stands in. */
-function SortControl({ search, onChange }: { search: LibrarySearch; onChange: (patch: Partial<LibrarySearch>) => void }) {
+function SortControl({
+  search,
+  onChange,
+}: {
+  search: LibrarySearch;
+  onChange: (patch: Partial<LibrarySearch>) => void;
+}) {
   const ascending = search.dir === "asc";
 
   return (

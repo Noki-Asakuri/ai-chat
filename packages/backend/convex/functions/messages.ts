@@ -5,13 +5,8 @@ import { hasMessageContent } from "@ai-chat/shared/chat/message-content";
 
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation } from "../triggers";
-import {
-  action,
-  internalQuery,
-  type MutationCtx,
-  type QueryCtx,
-} from "../_generated/server";
+import { adjustThreadCounts, internalMutation } from "../triggers";
+import { action, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { authenticatedMutation, authenticatedQuery, authenticatedUserIdQuery, r2 } from "../components";
 import { recordStatisticsMessage } from "./statistics";
 import {
@@ -1955,9 +1950,15 @@ export const deleteMessageAndBelow = authenticatedMutation({
       }
     }
 
+    // `rawDb` skips the per-message trigger, which on a long thread would pass the read limit, so the
+    // thread's counts move once here instead.
     for (const message of messagesToDelete) {
-      await ctx.db.delete(message._id);
+      await ctx.rawDb.delete("messages", message._id);
     }
+    await adjustThreadCounts(ctx.db, args.threadId, {
+      messages: -messagesToDelete.length,
+      attachments: -messagesToDelete.reduce((total, message) => total + message.attachments.length, 0),
+    });
 
     const remainingUserMessages = graph.users.filter((message) => !deletedMessageIds.has(message._id));
 
@@ -2000,7 +2001,8 @@ export const deleteMessageAndBelow = authenticatedMutation({
     }
 
     for (const payload of userMessagePatchPayloads) {
-      await ctx.db.patch(payload.userMessageId, {
+      // No counted field changes, so the trigger has nothing to do.
+      await ctx.rawDb.patch("messages", payload.userMessageId, {
         updatedAt: Date.now(),
         activeAssistantMessageId: payload.activeAssistantMessageId,
       });
@@ -2015,7 +2017,7 @@ export const deleteMessageAndBelow = authenticatedMutation({
         const variant = remainingTargetVariants[variantIndex];
         if (!variant || variant.variantIndex === variantIndex) continue;
 
-        await ctx.db.patch(variant._id, { variantIndex });
+        await ctx.rawDb.patch("messages", variant._id, { variantIndex });
       }
     }
 

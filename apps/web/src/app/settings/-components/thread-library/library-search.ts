@@ -5,7 +5,7 @@ import type { api } from "@ai-chat/backend/convex/_generated/api";
 import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
 export type ThreadLibrary = FunctionReturnType<typeof api.functions.threads.listThreadLibrary>;
-export type LibraryThread = ThreadLibrary["threads"][number];
+export type LibraryThread = ThreadLibrary["threadChunks"][number][number];
 export type LibraryGroup = ThreadLibrary["groups"][number];
 
 export const LIBRARY_VIEWS = ["all", "active", "settled", "pinned", "shared"] as const;
@@ -14,7 +14,15 @@ export type LibraryView = (typeof LIBRARY_VIEWS)[number];
 export const LIBRARY_STATUSES = ["all", "running", "complete", "error"] as const;
 export type LibraryStatus = (typeof LIBRARY_STATUSES)[number];
 
-export const LIBRARY_SORTS = ["updated", "created", "title", "group", "status", "messages", "attachments"] as const;
+export const LIBRARY_SORTS = [
+  "updated",
+  "created",
+  "title",
+  "group",
+  "status",
+  "messages",
+  "attachments",
+] as const;
 export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 export const LIBRARY_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -116,7 +124,7 @@ export function dayBounds(value: string, edge: "start" | "end"): number {
 
 function inRange(value: number | null, min: number | undefined, max: number | undefined): boolean {
   if (min === undefined && max === undefined) return true;
-  // A thread whose messages are not counted yet can't be shown to match a count range.
+  // A thread whose counts are not backfilled yet can't be shown to match a count range.
   if (value === null) return false;
   if (min !== undefined && value < min) return false;
   if (max !== undefined && value > max) return false;
@@ -128,7 +136,11 @@ export function matchesFilters(thread: LibraryThread, search: LibrarySearch): bo
   const query = search.q.trim().toLocaleLowerCase();
   if (query.length > 0 && !thread.title.toLocaleLowerCase().includes(query)) return false;
 
-  if (search.group === UNGROUPED ? thread.groupId !== null : search.group !== ALL_GROUPS && thread.groupId !== search.group) {
+  if (
+    search.group === UNGROUPED
+      ? thread.groupId !== null
+      : search.group !== ALL_GROUPS && thread.groupId !== search.group
+  ) {
     return false;
   }
 
@@ -149,7 +161,10 @@ export function matchesFilters(thread: LibraryThread, search: LibrarySearch): bo
 export type ViewCounts = ReturnType<typeof getViewCounts>;
 
 export function getViewCounts(threads: ReadonlyArray<LibraryThread>) {
-  const counts = { all: 0, active: 0, settled: 0, pinned: 0, shared: 0 } satisfies Record<LibraryView, number>;
+  const counts = { all: 0, active: 0, settled: 0, pinned: 0, shared: 0 } satisfies Record<
+    LibraryView,
+    number
+  >;
   for (const thread of threads) {
     for (const view of LIBRARY_VIEWS) {
       if (matchesView(thread, view)) counts[view] += 1;
@@ -177,7 +192,7 @@ export function sortThreads(
     if (sort === "title") return titleCollator.compare(left.title, right.title);
     if (sort === "created") return left._creationTime - right._creationTime;
     if (sort === "messages") return (left.messageCount ?? -1) - (right.messageCount ?? -1);
-    if (sort === "attachments") return left.attachmentCount - right.attachmentCount;
+    if (sort === "attachments") return (left.attachmentCount ?? -1) - (right.attachmentCount ?? -1);
     if (sort === "status") {
       const leftRank = left.settled ? 3 : STATUS_ORDER[left.status];
       const rightRank = right.settled ? 3 : STATUS_ORDER[right.status];

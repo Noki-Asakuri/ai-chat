@@ -41,7 +41,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Icons } from "@/components/ui/icons";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { UNGROUPED_COLOR } from "./group-colors";
 import {
@@ -114,7 +121,8 @@ function RelativeTime({ time, now }: { time: number; now: number }) {
 }
 
 export function StatusPill({ thread }: { thread: LibraryThread }) {
-  const base = "inline-flex h-5.5 items-center gap-1 rounded-full px-2 text-[0.6875rem] font-medium whitespace-nowrap";
+  const base =
+    "inline-flex h-5.5 items-center gap-1 rounded-full px-2 text-[0.6875rem] font-medium whitespace-nowrap";
 
   if (isRunning(thread)) {
     return (
@@ -285,7 +293,9 @@ export function LibraryTable(props: LibraryTableProps) {
               page.rows.map((thread) => {
                 const groupTitle = thread.groupId === null ? null : (groupTitles.get(thread.groupId) ?? null);
                 const groupColor =
-                  thread.groupId === null ? UNGROUPED_COLOR : (groupColors.get(thread.groupId) ?? UNGROUPED_COLOR);
+                  thread.groupId === null
+                    ? UNGROUPED_COLOR
+                    : (groupColors.get(thread.groupId) ?? UNGROUPED_COLOR);
 
                 return (
                   <ThreadRow
@@ -328,10 +338,20 @@ type ThreadRowProps = {
   onToggle: () => void;
 };
 
-function ThreadRow({ thread, now, groupTitle, groupColor, groups, selected, actions, onToggle }: ThreadRowProps) {
+function ThreadRow({
+  thread,
+  now,
+  groupTitle,
+  groupColor,
+  groups,
+  selected,
+  actions,
+  onToggle,
+}: ThreadRowProps) {
   const modelData = tryGetModelData(thread.latestModel);
   const modelName = modelData?.display.unique ?? modelData?.display.name ?? thread.latestModel;
   const messages = thread.messageCount === null ? "—" : format.number(thread.messageCount);
+  const attachments = thread.attachmentCount === null ? "—" : format.number(thread.attachmentCount);
 
   return (
     <tr
@@ -345,7 +365,10 @@ function ThreadRow({ thread, now, groupTitle, groupColor, groups, selected, acti
       <td className="min-w-0 px-2 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
           {thread.branchedFrom && (
-            <GitBranchIcon aria-label="Branched thread" className="size-3.5 shrink-0 rotate-180 text-muted-foreground" />
+            <GitBranchIcon
+              aria-label="Branched thread"
+              className="size-3.5 shrink-0 rotate-180 text-muted-foreground"
+            />
           )}
           <Link
             to="/threads/$threadId"
@@ -374,10 +397,10 @@ function ThreadRow({ thread, now, groupTitle, groupColor, groups, selected, acti
           <span className="flex shrink-0 items-center gap-2 @5xl:hidden">
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">{messages} msgs</span>
-            {thread.attachmentCount > 0 && (
+            {(thread.attachmentCount ?? 0) > 0 && (
               <span className="flex items-center gap-0.5 tabular-nums">
                 <PaperclipIcon aria-hidden="true" className="size-3" />
-                {thread.attachmentCount}
+                {attachments}
               </span>
             )}
             <span className="@3xl:hidden">
@@ -423,10 +446,11 @@ function ThreadRow({ thread, now, groupTitle, groupColor, groups, selected, acti
       <td
         className={cn(
           "hidden px-2 py-2 text-right tabular-nums @5xl:table-cell",
-          thread.attachmentCount === 0 && "text-muted-foreground",
+          (thread.attachmentCount ?? 0) === 0 && "text-muted-foreground",
         )}
+        title={thread.attachmentCount === null ? "Not counted yet" : undefined}
       >
-        {format.number(thread.attachmentCount)}
+        {attachments}
       </td>
 
       <td className="hidden py-2 pr-2 pl-4 text-muted-foreground @3xl:table-cell">
@@ -434,7 +458,10 @@ function ThreadRow({ thread, now, groupTitle, groupColor, groups, selected, acti
       </td>
 
       <td className="hidden px-2 py-2 text-muted-foreground @6xl:table-cell">
-        <time dateTime={new Date(thread._creationTime).toISOString()} title={fullDate.format(thread._creationTime)}>
+        <time
+          dateTime={new Date(thread._creationTime).toISOString()}
+          title={fullDate.format(thread._creationTime)}
+        >
           {format.date(thread._creationTime)}
         </time>
       </td>
@@ -476,7 +503,9 @@ function RowMenu({
       <DropdownMenuContent align="end" className="w-52 p-1">
         <DropdownMenuGroup>
           <DropdownMenuItem
-            render={<Link to="/threads/$threadId" params={{ threadId: toUUID(thread._id) }} preload={false} />}
+            render={
+              <Link to="/threads/$threadId" params={{ threadId: toUUID(thread._id) }} preload={false} />
+            }
           >
             <ExternalLinkIcon />
             Open
@@ -484,7 +513,11 @@ function RowMenu({
           {thread.branchedFrom && (
             <DropdownMenuItem
               render={
-                <Link to="/threads/$threadId" params={{ threadId: toUUID(thread.branchedFrom) }} preload={false} />
+                <Link
+                  to="/threads/$threadId"
+                  params={{ threadId: toUUID(thread.branchedFrom) }}
+                  preload={false}
+                />
               }
             >
               <GitBranchIcon className="rotate-180" />
@@ -617,7 +650,11 @@ function LibraryPagination({ page, total, size, onPageChange, onPageSizeChange }
           {getPageItems(page.page, page.pageCount).map((item, index) =>
             item === null ? (
               // oxlint-disable-next-line react/no-array-index-key -- Gaps have no identity of their own.
-              <span key={`gap-${index}`} aria-hidden="true" className="w-6 text-center text-xs text-muted-foreground">
+              <span
+                key={`gap-${index}`}
+                aria-hidden="true"
+                className="w-6 text-center text-xs text-muted-foreground"
+              >
                 …
               </span>
             ) : (

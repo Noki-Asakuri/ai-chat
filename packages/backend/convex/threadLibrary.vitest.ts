@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { api } from "./_generated/api";
 import { backfillThreadMessageCount } from "./migrations";
@@ -40,6 +40,7 @@ async function insertThread(
     pinned?: boolean;
     groupId?: Id<"groups"> | null;
     messageCount?: number;
+    attachmentCount?: number;
   } = {},
 ): Promise<Id<"threads">> {
   return await t.run(async (ctx) => {
@@ -54,11 +55,16 @@ async function insertThread(
       groupId: overrides.groupId ?? null,
       status: overrides.status ?? "complete",
       messageCount: overrides.messageCount,
+      attachmentCount: overrides.attachmentCount,
     });
   });
 }
 
-function insertMessage(ctx: MutationCtx, threadId: Id<"threads">) {
+function insertMessage(
+  ctx: MutationCtx,
+  threadId: Id<"threads">,
+  attachments: Array<Id<"attachments">> = [],
+) {
   const now = Date.now();
   return ctx.db.insert("messages", {
     threadId,
@@ -67,11 +73,34 @@ function insertMessage(ctx: MutationCtx, threadId: Id<"threads">) {
     parts: [],
     status: "complete",
     role: "user",
-    attachments: [],
+    attachments,
     createdAt: now,
     updatedAt: now,
   });
 }
+
+function insertAttachment(ctx: MutationCtx, threadId: Id<"threads">, name: string) {
+  return ctx.db.insert("attachments", {
+    id: name,
+    name,
+    size: 1,
+    type: "image",
+    source: "user",
+    mimeType: "image/png",
+    path: name,
+    userId: USER_ID,
+    threadId,
+  });
+}
+
+async function getCounts(t: ReturnType<typeof setup>, threadId: Id<"threads">) {
+  const thread = await t.run((ctx) => ctx.db.get(threadId));
+  return { messages: thread?.messageCount, attachments: thread?.attachmentCount };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("thread message count trigger", () => {
   test("counts inserted and deleted messages on threads that already have a count", async () => {
@@ -89,6 +118,32 @@ describe("thread message count trigger", () => {
       await triggers.wrapDB(rawCtx).db.delete(messageId);
     });
     expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCount).toBe(1);
+  });
+
+  test("counts the files on inserted, edited and deleted messages", async () => {
+    const t = setup();
+    const threadId = await insertThread(t, { messageCount: 0, attachmentCount: 0 });
+
+    const messageId = await t.run(async (rawCtx) => {
+      const ctx = triggers.wrapDB(rawCtx);
+      const first = await insertAttachment(ctx, threadId, "a.png");
+      const second = await insertAttachment(ctx, threadId, "b.png");
+      return await insertMessage(ctx, threadId, [first, second]);
+    });
+    expect(await getCounts(t, threadId)).toEqual({ messages: 1, attachments: 2 });
+
+    await t.run(async (rawCtx) => {
+      await triggers.wrapDB(rawCtx).db.patch(messageId, { attachments: [] });
+    });
+    expect(await getCounts(t, threadId)).toEqual({ messages: 1, attachments: 0 });
+
+    await t.run(async (rawCtx) => {
+      const ctx = triggers.wrapDB(rawCtx);
+      const third = await insertAttachment(ctx, threadId, "c.png");
+      await ctx.db.patch(messageId, { attachments: [third] });
+      await ctx.db.delete(messageId);
+    });
+    expect(await getCounts(t, threadId)).toEqual({ messages: 0, attachments: 0 });
   });
 
   test("leaves threads that are not backfilled yet for the migration", async () => {
@@ -118,7 +173,13 @@ describe("message counts through the real mutations", () => {
     await t.mutation(api.functions.messages.addMessagesToThread, {
       threadId,
       messages: [
-        { messageId: "user-1", role: "user", status: "complete", parts: [{ type: "text", text: "Hi" }], attachments: [] },
+        {
+          messageId: "user-1",
+          role: "user",
+          status: "complete",
+          parts: [{ type: "text", text: "Hi" }],
+          attachments: [],
+        },
         { messageId: "assistant-1", role: "assistant", status: "pending", parts: [], attachments: [] },
       ],
     });
@@ -145,23 +206,123 @@ describe("message counts through the real mutations", () => {
     expect(remaining).toHaveLength(0);
   });
 
-  test("the backfill counts threads without a count and leaves counted ones alone", async () => {
+  test("deleting part of a thread lowers its counts", async () => {
+    const t = setup();
+    await insertUser(t);
+
+    const threadId = await t.mutation(api.functions.threads.createThread, {
+      groupId: null,
+      latestModel: "test/model",
+      latestModelParams: { effort: "medium", webSearch: false, profile: null },
+    });
+    const attachmentId = await t.run((ctx) => insertAttachment(ctx, threadId, "a.png"));
+    await t.mutation(api.functions.messages.addMessagesToThread, {
+      threadId,
+      messages: [
+        {
+          messageId: "user-1",
+          role: "user",
+          status: "complete",
+          parts: [{ type: "text", text: "Hi" }],
+          attachments: [],
+        },
+        { messageId: "assistant-1", role: "assistant", status: "complete", parts: [], attachments: [] },
+      ],
+    });
+    await t.mutation(api.functions.messages.addMessagesToThread, {
+      threadId,
+      messages: [
+        {
+          messageId: "user-2",
+          role: "user",
+          status: "complete",
+          parts: [{ type: "text", text: "Look" }],
+          attachments: [attachmentId],
+        },
+        { messageId: "assistant-2", role: "assistant", status: "complete", parts: [], attachments: [] },
+      ],
+    });
+    await t.run((ctx) => ctx.db.patch(threadId, { status: "complete" }));
+    expect(await getCounts(t, threadId)).toEqual({ messages: 4, attachments: 1 });
+
+    const secondTurn = await t.run((ctx) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
+        .filter((q) => q.eq(q.field("messageId"), "user-2"))
+        .unique(),
+    );
+    if (!secondTurn) throw new Error("Missing the second turn");
+
+    await t.mutation(api.functions.messages.deleteMessageAndBelow, {
+      threadId,
+      messageId: secondTurn._id,
+      deleteAttachments: false,
+    });
+    expect(await getCounts(t, threadId)).toEqual({ messages: 2, attachments: 0 });
+  });
+
+  test("a branch starts with the counts of the messages it copied", async () => {
+    const t = setup();
+    await insertUser(t);
+
+    const threadId = await insertThread(t, { messageCount: 2, attachmentCount: 1 });
+    const assistantId = await t.run(async (ctx) => {
+      const attachmentId = await insertAttachment(ctx, threadId, "a.png");
+      await insertMessage(ctx, threadId, [attachmentId]);
+      const now = Date.now();
+      return await ctx.db.insert("messages", {
+        threadId,
+        userId: USER_ID,
+        messageId: crypto.randomUUID(),
+        parts: [],
+        status: "complete",
+        role: "assistant",
+        attachments: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const branchId = await t.mutation(api.functions.threads.branchThread, {
+      threadId,
+      assistantMessageId: assistantId,
+    });
+    expect(await getCounts(t, branchId)).toEqual({ messages: 2, attachments: 1 });
+
+    const library = await t.query(api.functions.threads.listThreadLibrary, {});
+    expect(library.threadChunks.flat().find((row) => row._id === branchId)).toMatchObject({
+      messageCount: 2,
+      attachmentCount: 1,
+    });
+  });
+
+  test("the backfill counts long threads a page at a time and leaves counted ones alone", async () => {
+    vi.useFakeTimers();
     const t = setup();
     const legacy = await insertThread(t);
-    const counted = await insertThread(t, { messageCount: 7 });
+    const counted = await insertThread(t, { messageCount: 7, attachmentCount: 3 });
     await t.run(async (ctx) => {
-      await insertMessage(ctx, legacy);
-      await insertMessage(ctx, legacy);
+      const attachmentId = await insertAttachment(ctx, legacy, "a.png");
+      await insertMessage(ctx, legacy, [attachmentId]);
+      // More than one page of messages.
+      for (let index = 0; index < 300; index += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- Test setup; order doesn't matter.
+        await insertMessage(ctx, legacy);
+      }
       await insertMessage(ctx, counted);
     });
 
     await t.run(async (ctx) => {
       const threads = await Promise.all([legacy, counted].map((id) => ctx.db.get(id)));
-      await Promise.all(threads.flatMap((thread) => (thread ? [backfillThreadMessageCount(ctx, thread)] : [])));
+      await Promise.all(
+        threads.flatMap((thread) => (thread ? [backfillThreadMessageCount(ctx, thread)] : [])),
+      );
     });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-    expect((await t.run((ctx) => ctx.db.get(legacy)))?.messageCount).toBe(2);
-    expect((await t.run((ctx) => ctx.db.get(counted)))?.messageCount).toBe(7);
+    expect(await getCounts(t, legacy)).toEqual({ messages: 301, attachments: 1 });
+    expect(await getCounts(t, counted)).toEqual({ messages: 7, attachments: 3 });
   });
 });
 
@@ -187,38 +348,24 @@ describe("listThreadLibrary", () => {
     });
 
     let library = await t.query(api.functions.threads.listThreadLibrary, {});
-    expect(library.threads.find((row) => row._id === branch)?.branchedFrom).toBe(parent);
+    expect(library.threadChunks.flat().find((row) => row._id === branch)?.branchedFrom).toBe(parent);
 
     await t.run((ctx) => ctx.db.delete(parent));
     library = await t.query(api.functions.threads.listThreadLibrary, {});
-    expect(library.threads.find((row) => row._id === branch)?.branchedFrom).toBeUndefined();
+    expect(library.threadChunks.flat().find((row) => row._id === branch)?.branchedFrom).toBeUndefined();
   });
 
-
-  test("returns only the user's threads with attachment counts, shares and groups", async () => {
+  test("returns only the user's threads with their counts, shares and groups", async () => {
     const t = setup();
     await insertUser(t);
 
     const groupId = await t.run((ctx) => ctx.db.insert("groups", { title: "Work", userId: USER_ID }));
-    const threadId = await insertThread(t, { groupId, messageCount: 4 });
+    const threadId = await insertThread(t, { groupId, messageCount: 4, attachmentCount: 2 });
     const legacyThreadId = await insertThread(t);
+    const halfCountedThreadId = await insertThread(t, { messageCount: 3 });
     await insertThread(t, { userId: OTHER_USER_ID });
 
     await t.run(async (ctx) => {
-      for (const name of ["a.png", "b.pdf"]) {
-        // oxlint-disable-next-line no-await-in-loop -- Two inserts in a test; order doesn't matter.
-        await ctx.db.insert("attachments", {
-          id: name,
-          name,
-          size: 1,
-          type: "image",
-          source: "user",
-          mimeType: "image/png",
-          path: name,
-          userId: USER_ID,
-          threadId,
-        });
-      }
       await ctx.db.insert("threadShares", {
         threadId,
         ownerUserId: USER_ID,
@@ -232,15 +379,26 @@ describe("listThreadLibrary", () => {
     });
 
     const library = await t.query(api.functions.threads.listThreadLibrary, {});
+    const threads = library.threadChunks.flat();
 
     expect(library.groups).toEqual([{ _id: groupId, title: "Work" }]);
-    expect(library.threads).toHaveLength(2);
-
-    const thread = library.threads.find((row) => row._id === threadId);
-    expect(thread).toMatchObject({ groupId, messageCount: 4, attachmentCount: 2, shared: true });
-
-    const legacyThread = library.threads.find((row) => row._id === legacyThreadId);
-    expect(legacyThread).toMatchObject({ messageCount: null, attachmentCount: 0, shared: false });
+    expect(threads).toHaveLength(3);
+    expect(threads.find((row) => row._id === threadId)).toMatchObject({
+      groupId,
+      messageCount: 4,
+      attachmentCount: 2,
+      shared: true,
+    });
+    expect(threads.find((row) => row._id === legacyThreadId)).toMatchObject({
+      messageCount: null,
+      attachmentCount: null,
+      shared: false,
+    });
+    // A thread counted before attachments were stored waits for the backfill like any other.
+    expect(threads.find((row) => row._id === halfCountedThreadId)).toMatchObject({
+      messageCount: null,
+      attachmentCount: null,
+    });
   });
 });
 

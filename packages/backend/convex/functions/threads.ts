@@ -89,6 +89,7 @@ export const createThread = authenticatedMutation({
       lastViewedAt: now,
       groupId: args.groupId,
       messageCount: 0,
+      attachmentCount: 0,
 
       latestModel: args.latestModel,
       latestModelParams: args.latestModelParams,
@@ -162,7 +163,9 @@ export const branchThread = authenticatedMutation({
       title: thread.title,
       branchedFrom: args.threadId,
       groupId: null,
-      messageCount: 0,
+      // The copies below go through `rawDb`, so the branch starts with its final counts.
+      messageCount: messages.length,
+      attachmentCount: messages.reduce((total, message) => total + message.attachments.length, 0),
       latestModel: thread.latestModel,
       latestModelParams: thread.latestModelParams,
     });
@@ -234,7 +237,7 @@ export const branchThread = authenticatedMutation({
       messageGraphVersion: _messageGraphVersion,
       ...message
     } of messages) {
-      const copiedMessageId = await ctx.db.insert("messages", {
+      const copiedMessageId = await ctx.rawDb.insert("messages", {
         ...message,
 
         userId: user.userId,
@@ -277,7 +280,7 @@ export const branchThread = authenticatedMutation({
           continue;
         }
 
-        await ctx.db.patch(copiedMessageId, { parentUserMessageId: copiedParentId });
+        await ctx.rawDb.patch(copiedMessageId, { parentUserMessageId: copiedParentId });
         continue;
       }
 
@@ -299,7 +302,7 @@ export const branchThread = authenticatedMutation({
         (copiedFallbackAssistantId ? copiedMessageIds.get(copiedFallbackAssistantId) : undefined);
 
       if (nextActiveAssistantId) {
-        await ctx.db.patch(copiedMessageId, {
+        await ctx.rawDb.patch(copiedMessageId, {
           activeAssistantMessageId: nextActiveAssistantId,
         });
       }
@@ -429,10 +432,13 @@ const libraryThreadValidator = v.object({
   branchedFrom: v.optional(v.id("threads")),
   latestModel: v.string(),
 
-  // Null until the `backfillThreadMessageCounts` migration has counted this thread.
+  // Both null until the `backfillThreadMessageCounts` migration has counted this thread.
   messageCount: v.nullable(v.number()),
-  attachmentCount: v.number(),
+  attachmentCount: v.nullable(v.number()),
 });
+
+// Convex caps an array in a return value at 8,192 items, so the rows come back in chunks of this size.
+const LIBRARY_CHUNK_SIZE = 4096;
 
 /**
  * Every thread the user owns, with the counts the settings library filters and sorts by.
@@ -441,19 +447,16 @@ const libraryThreadValidator = v.object({
 export const listThreadLibrary = authenticatedUserIdQuery({
   args: {},
   returns: v.object({
-    threads: v.array(libraryThreadValidator),
+    // Flatten these on the client.
+    threadChunks: v.array(v.array(libraryThreadValidator)),
     groups: v.array(v.object({ _id: v.id("groups"), title: v.string() })),
   }),
   handler: async (ctx) => {
-    const [threads, attachments, shares, groups] = await Promise.all([
+    const [threads, shares, groups] = await Promise.all([
       ctx.db
         .query("threads")
         .withIndex("by_userId_updatedAt", (q) => q.eq("userId", ctx.userId))
         .order("desc")
-        .collect(),
-      ctx.db
-        .query("attachments")
-        .withIndex("by_userId", (q) => q.eq("userId", ctx.userId))
         .collect(),
       ctx.db
         .query("threadShares")
@@ -466,15 +469,12 @@ export const listThreadLibrary = authenticatedUserIdQuery({
         .collect(),
     ]);
 
-    const attachmentCounts = new Map<Id<"threads">, number>();
-    for (const attachment of attachments) {
-      attachmentCounts.set(attachment.threadId, (attachmentCounts.get(attachment.threadId) ?? 0) + 1);
-    }
     const sharedThreadIds = new Set(shares.map((share) => share.threadId));
     const threadIds = new Set(threads.map((thread) => thread._id));
 
-    return {
-      threads: threads.map((thread) => ({
+    const rows = threads.map((thread) => {
+      const counted = thread.messageCount !== undefined && thread.attachmentCount !== undefined;
+      return {
         _id: thread._id,
         _creationTime: thread._creationTime,
 
@@ -487,12 +487,23 @@ export const listThreadLibrary = authenticatedUserIdQuery({
         groupId: thread.groupId,
         // Deleting a thread leaves its branches pointing at it, so only link parents that still exist.
         branchedFrom:
-          thread.branchedFrom !== undefined && threadIds.has(thread.branchedFrom) ? thread.branchedFrom : undefined,
+          thread.branchedFrom !== undefined && threadIds.has(thread.branchedFrom)
+            ? thread.branchedFrom
+            : undefined,
         latestModel: thread.latestModel,
 
-        messageCount: thread.messageCount ?? null,
-        attachmentCount: attachmentCounts.get(thread._id) ?? 0,
-      })),
+        messageCount: counted ? (thread.messageCount ?? null) : null,
+        attachmentCount: counted ? (thread.attachmentCount ?? null) : null,
+      };
+    });
+
+    const threadChunks = [];
+    for (let start = 0; start < rows.length; start += LIBRARY_CHUNK_SIZE) {
+      threadChunks.push(rows.slice(start, start + LIBRARY_CHUNK_SIZE));
+    }
+
+    return {
+      threadChunks,
       groups: groups.map((group) => ({ _id: group._id, title: group.title })),
     };
   },
@@ -658,13 +669,19 @@ export const getThreadPageMeta = authenticatedUserIdQuery({
 });
 
 export const updateThreadTitle = authenticatedMutation({
-  args: { threadId: v.id("threads"), title: v.string() },
+  args: {
+    threadId: v.id("threads"),
+    title: v.string(),
+    // Skip the write unless the current title is exactly this, for rolling back without clobbering newer titles.
+    onlyIfTitle: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const user = ctx.user;
 
     const thread = await ctx.db.get("threads", args.threadId);
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== user.userId) throw new Error("Not authorized");
+    if (args.onlyIfTitle !== undefined && thread.title !== args.onlyIfTitle) return;
 
     await ctx.db.patch(args.threadId, { title: args.title });
   },
