@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { UserAttachment } from "../types";
 
 await import("@/test/dom");
 
@@ -16,5 +17,32 @@ describe("chat store draft", () => {
 
     expect(useChatStore.persist.hasHydrated()).toBe(true);
     expect(useChatStore.getState().input).toBe("my long draft [@a.pdf](name:)");
+  });
+});
+
+describe("restoreDraft", () => {
+  const file: UserAttachment = { id: "u1", file: new File(["x"], "a.pdf"), type: "pdf" };
+
+  test("puts an unsent draft back into an empty composer", async () => {
+    const { chatStoreActions, useChatStore } = await import("./chat-store");
+    chatStoreActions.resetInput();
+
+    chatStoreActions.restoreDraft({ input: "hello", attachments: [file] });
+
+    expect(useChatStore.getState().input).toBe("hello");
+    expect(useChatStore.getState().attachments).toEqual([file]);
+    chatStoreActions.resetInput();
+  });
+
+  test("keeps a new draft typed while the send waited", async () => {
+    const { chatStoreActions, useChatStore } = await import("./chat-store");
+    chatStoreActions.resetInput();
+    chatStoreActions.setInput("newer");
+
+    chatStoreActions.restoreDraft({ input: "hello", attachments: [file] });
+
+    expect(useChatStore.getState().input).toBe("newer");
+    expect(useChatStore.getState().attachments).toEqual([]);
+    chatStoreActions.resetInput();
   });
 });

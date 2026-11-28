@@ -120,11 +120,7 @@ export function useSendChatMessage() {
     if (profileError) {
       // Sending now could save this chat with no profile, even though its group has one.
       console.error("[Chat] Failed to load the chat's profile before sending", profileError);
-      // Put the draft back, unless a new one was started while this waited.
-      const current = useChatStore.getState();
-      if (!current.input && current.attachments.length === 0) {
-        useChatStore.setState({ input: composerInput, attachments });
-      }
+      chatStoreActions.restoreDraft({ input: composerInput, attachments });
       toast.error("Couldn't load your profiles", { description: "Your message wasn't sent. Try again." });
       return;
     }
