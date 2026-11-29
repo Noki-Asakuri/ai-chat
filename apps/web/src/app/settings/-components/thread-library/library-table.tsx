@@ -649,8 +649,8 @@ function LibraryPagination({ page, total, size, onPageChange, onPageSizeChange }
           </Button>
           {getPageItems(page.page, page.pageCount).map((item, index) =>
             item === null ? (
-              // oxlint-disable-next-line react/no-array-index-key -- Gaps have no identity of their own.
               <span
+                // oxlint-disable-next-line react/no-array-index-key -- Gaps have no identity of their own.
                 key={`gap-${index}`}
                 aria-hidden="true"
                 className="w-6 text-center text-xs text-muted-foreground"
