@@ -3,6 +3,7 @@ import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvex } from "convex/react";
+import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -70,23 +71,27 @@ function isStillIn(sentFrom: SentFrom): boolean {
  * to another chat it's offered from a toast that stays until dismissed, so it can't slip into a
  * message meant for that chat, and isn't lost when the toast would have timed out.
  */
-function putBackDraft(
-  sentFrom: SentFrom,
-  draft: { input: string; attachments: UserAttachment[] },
-  getModel: () => string,
-) {
+function putBackDraft(sentFrom: SentFrom, draft: { input: string; attachments: UserAttachment[] }) {
   const description = "Your message wasn't sent. Try again.";
   if (isStillIn(sentFrom)) {
-    chatStoreActions.restoreDraft(draft);
-    chatStoreActions.retainCompatibleAttachments(getModel());
+    restoreIntoComposer(draft);
     toast.error("Couldn't load your profiles", { description });
     return;
   }
   toast.error("Couldn't load your profiles", {
     description,
     timeout: 0,
-    actionProps: { children: "Put draft back", onClick: () => chatStoreActions.restoreDraft(draft) },
+    actionProps: { children: "Put draft back", onClick: () => restoreIntoComposer(draft) },
   });
+}
+
+// The settings of the chat whose composer is on screen. A draft can be put back from the toast
+// after moving to another chat, so its files are checked against that chat's model, not the old one.
+let composerConfigStore: ReturnType<typeof useConfigStoreApi> | undefined;
+
+function restoreIntoComposer(draft: { input: string; attachments: UserAttachment[] }) {
+  chatStoreActions.restoreDraft(draft);
+  if (composerConfigStore) chatStoreActions.retainCompatibleAttachments(composerConfigStore.getState().model);
 }
 
 type CreateMessage = (typeof api.functions.messages.addMessagesToThread)["_args"]["messages"][number];
@@ -97,6 +102,13 @@ export function useSendChatMessage() {
   const configStoreApi = useConfigStoreApi();
   const queryClient = useQueryClient();
   const params = useParams({ from: "/_chat/threads/$threadId", shouldThrow: false });
+
+  useEffect(() => {
+    composerConfigStore = configStoreApi;
+    return () => {
+      if (composerConfigStore === configStoreApi) composerConfigStore = undefined;
+    };
+  }, [configStoreApi]);
 
   const convexClient = useConvex();
   const { syncThreadModelConfig } = useSyncThreadModelConfig();
@@ -186,7 +198,7 @@ export function useSendChatMessage() {
       if (profileError) {
         // Sending now could save this chat with no profile, even though its group has one.
         console.error("[Chat] Failed to load the chat's profile before sending", profileError);
-        putBackDraft(sentFrom, { input: composerInput, attachments }, () => configStoreApi.getState().model);
+        putBackDraft(sentFrom, { input: composerInput, attachments });
         return null;
       }
 
