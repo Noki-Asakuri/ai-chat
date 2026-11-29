@@ -516,7 +516,8 @@ export async function backfillThreadMessageCount(ctx: MutationCtx, thread: Doc<"
 
 // The running totals live on the thread, not in the job's arguments, so the trigger can correct them when a
 // message that was already counted is deleted or edited before the count finishes. Messages added meanwhile
-// sort after `countedThrough`, so a later page counts them.
+// sort after the saved cursor, so a later page counts them. Imported messages can share a `_creationTime`, so
+// the counted ones at the boundary are listed by id for the trigger.
 export const countThreadMessagesPage = internalMutation({
   args: { threadId: v.id("threads") },
   returns: v.null(),
@@ -525,24 +526,21 @@ export const countThreadMessagesPage = internalMutation({
     if (!thread) return null;
     if (thread.messageCount !== undefined && thread.attachmentCount !== undefined) return null;
 
-    const progress = thread.messageCountBackfill ?? { countedThrough: -1, messages: 0, attachments: 0 };
+    const progress = thread.messageCountBackfill;
     const page = await ctx.db
       .query("messages")
-      .withIndex("by_threadId", (q) =>
-        q.eq("threadId", args.threadId).gt("_creationTime", progress.countedThrough),
-      )
+      .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
       .paginate({
-        cursor: null,
+        cursor: progress?.cursor ?? null,
         numItems: MESSAGE_COUNT_PAGE_SIZE,
         maximumBytesRead: MESSAGE_COUNT_PAGE_BYTES,
       });
 
-    const messages = progress.messages + page.page.length;
+    const messages = (progress?.messages ?? 0) + page.page.length;
     const attachments =
-      progress.attachments + page.page.reduce((total, message) => total + message.attachments.length, 0);
-    const last = page.page.at(-1);
+      (progress?.attachments ?? 0) + page.page.reduce((total, message) => total + message.attachments.length, 0);
 
-    if (page.isDone || last === undefined) {
+    if (page.isDone) {
       await ctx.db.patch("threads", args.threadId, {
         messageCount: messages,
         attachmentCount: attachments,
@@ -551,8 +549,13 @@ export const countThreadMessagesPage = internalMutation({
       return null;
     }
 
+    const countedThrough = page.page.at(-1)?._creationTime ?? progress?.countedThrough ?? -1;
+    const boundaryIds = [
+      ...(progress?.countedThrough === countedThrough ? progress.boundaryIds : []),
+      ...page.page.filter((message) => message._creationTime === countedThrough).map((message) => message._id),
+    ];
     await ctx.db.patch("threads", args.threadId, {
-      messageCountBackfill: { countedThrough: last._creationTime, messages, attachments },
+      messageCountBackfill: { cursor: page.continueCursor, countedThrough, boundaryIds, messages, attachments },
     });
     await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, { threadId: args.threadId });
     return null;

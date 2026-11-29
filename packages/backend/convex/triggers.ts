@@ -6,8 +6,13 @@ import { internalMutation as rawInternalMutation, type MutationCtx } from "./_ge
 
 export const triggers = new Triggers<DataModel>();
 
-/** How one message write moves its thread's counts. `creationTime` is the message's `_creationTime`. */
-export type ThreadCountChange = { creationTime: number; messages: number; attachments: number };
+/** How one message write moves its thread's counts. */
+export type ThreadCountChange = {
+  messageId: Id<"messages">;
+  creationTime: number;
+  messages: number;
+  attachments: number;
+};
 type ThreadCountPatch = Partial<
   Pick<Doc<"threads">, "messageCount" | "attachmentCount" | "messageCountBackfill">
 >;
@@ -43,10 +48,14 @@ export async function adjustThreadCounts(
 
   const progress = thread.messageCountBackfill;
   if (progress) {
-    const counted = relevant.filter((change) => change.creationTime <= progress.countedThrough);
+    const counted = relevant.filter(
+      (change) =>
+        change.creationTime < progress.countedThrough ||
+        (change.creationTime === progress.countedThrough && progress.boundaryIds.includes(change.messageId)),
+    );
     if (counted.length > 0) {
       patch.messageCountBackfill = {
-        countedThrough: progress.countedThrough,
+        ...progress,
         messages: Math.max(0, progress.messages + sum(counted, "messages")),
         attachments: Math.max(0, progress.attachments + sum(counted, "attachments")),
       };
@@ -65,6 +74,7 @@ triggers.register("messages", async (ctx, change) => {
   if (change.operation === "insert") {
     await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
       {
+        messageId: change.id,
         creationTime: change.newDoc._creationTime,
         messages: 1,
         attachments: change.newDoc.attachments.length,
@@ -76,6 +86,7 @@ triggers.register("messages", async (ctx, change) => {
   if (change.operation === "delete") {
     await adjustThreadCounts(ctx.db, change.oldDoc.threadId, [
       {
+        messageId: change.id,
         creationTime: change.oldDoc._creationTime,
         messages: -1,
         attachments: -change.oldDoc.attachments.length,
@@ -86,7 +97,7 @@ triggers.register("messages", async (ctx, change) => {
 
   const attachments = change.newDoc.attachments.length - change.oldDoc.attachments.length;
   await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
-    { creationTime: change.newDoc._creationTime, messages: 0, attachments },
+    { messageId: change.id, creationTime: change.newDoc._creationTime, messages: 0, attachments },
   ]);
 });
 

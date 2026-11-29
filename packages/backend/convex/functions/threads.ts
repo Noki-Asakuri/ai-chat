@@ -669,21 +669,57 @@ export const getThreadPageMeta = authenticatedUserIdQuery({
 });
 
 export const updateThreadTitle = authenticatedMutation({
-  args: {
-    threadId: v.id("threads"),
-    title: v.string(),
-    // Skip the write unless the current title is exactly this, for rolling back without clobbering newer titles.
-    onlyIfTitle: v.optional(v.string()),
-  },
+  args: { threadId: v.id("threads"), title: v.string() },
   handler: async (ctx, args) => {
     const user = ctx.user;
 
     const thread = await ctx.db.get("threads", args.threadId);
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== user.userId) throw new Error("Not authorized");
-    if (args.onlyIfTitle !== undefined && thread.title !== args.onlyIfTitle) return;
 
-    await ctx.db.patch(args.threadId, { title: args.title });
+    // A saved title ends any regeneration in flight, so a failing one can't roll back over it.
+    await ctx.db.patch(args.threadId, { title: args.title, titleRegeneration: undefined });
+  },
+});
+
+const TITLE_REGENERATION_PLACEHOLDER = "Regenerating...";
+
+/**
+ * Shows the placeholder while a title is generated and returns a token for `rollbackTitleRegeneration`.
+ * Overlapping regenerations share the title from before the first of them, and only the latest one may roll
+ * back, so a failure never restores the placeholder or overwrites a title saved since.
+ */
+export const beginTitleRegeneration = authenticatedMutation({
+  args: { threadId: v.id("threads") },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const thread = await ctx.db.get("threads", args.threadId);
+    if (!thread) throw new Error("Thread not found");
+    if (thread.userId !== ctx.user.userId) throw new Error("Not authorized");
+
+    const token = crypto.randomUUID();
+    await ctx.db.patch(args.threadId, {
+      title: TITLE_REGENERATION_PLACEHOLDER,
+      titleRegeneration: { token, previousTitle: thread.titleRegeneration?.previousTitle ?? thread.title },
+    });
+    return token;
+  },
+});
+
+/** Puts back the title from before a failed regeneration, unless a newer regeneration or title took over. */
+export const rollbackTitleRegeneration = authenticatedMutation({
+  args: { threadId: v.id("threads"), token: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const thread = await ctx.db.get("threads", args.threadId);
+    if (!thread || thread.userId !== ctx.user.userId) return null;
+    if (thread.titleRegeneration?.token !== args.token) return null;
+
+    await ctx.db.patch(args.threadId, {
+      title: thread.titleRegeneration.previousTitle,
+      titleRegeneration: undefined,
+    });
+    return null;
   },
 });
 

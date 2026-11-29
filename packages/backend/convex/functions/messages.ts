@@ -1959,6 +1959,7 @@ export const deleteMessageAndBelow = authenticatedMutation({
       ctx.db,
       args.threadId,
       messagesToDelete.map((message) => ({
+        messageId: message._id,
         creationTime: message._creationTime,
         messages: -1,
         attachments: -message.attachments.length,

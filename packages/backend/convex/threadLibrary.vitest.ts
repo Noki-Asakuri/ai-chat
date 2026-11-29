@@ -9,7 +9,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { DEFAULT_USER_PREFERENCES } from "./functions/users";
 import schema from "./schema";
-import { triggers } from "./triggers";
+import { adjustThreadCounts, triggers } from "./triggers";
 
 const modules = import.meta.glob("./**/*.ts");
 const USER_ID = "user_thread_library_test";
@@ -499,5 +499,95 @@ describe("updateThreadsInBulk", () => {
     expect(result).toEqual({ updated: 1, skipped: 1 });
     expect((await t.run((ctx) => ctx.db.get(active)))?.pinned).toBe(true);
     expect((await t.run((ctx) => ctx.db.get(settled)))?.pinned).toBe(false);
+  });
+});
+
+describe("title regeneration", () => {
+  test("a failed regeneration puts back the title from before it", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+
+    const token = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.title).toBe("Regenerating...");
+
+    await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
+    const thread = await t.run((ctx) => ctx.db.get(threadId));
+    expect(thread?.title).toBe("Library test thread");
+    expect(thread?.titleRegeneration).toBeUndefined();
+  });
+
+  test("an older failure never rolls back over a newer title or regeneration", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+    const title = async () => (await t.run((ctx) => ctx.db.get(threadId)))?.title;
+
+    // A starts, B overlaps and succeeds, C starts from B's title, then A and C fail in turn.
+    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    await t.mutation(api.functions.threads.updateThreadTitle, { threadId, title: "New" });
+    const tokenC = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+
+    await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenA });
+    expect(await title()).toBe("Regenerating...");
+
+    await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenC });
+    expect(await title()).toBe("New");
+  });
+
+  test("overlapping regenerations that both fail end on the original title", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+
+    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenB = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenA });
+    await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenB });
+
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.title).toBe("Library test thread");
+  });
+});
+
+describe("backfill boundary", () => {
+  test("only messages listed at the boundary timestamp correct the running totals", async () => {
+    const t = setup();
+    const threadId = await insertThread(t);
+    const [counted, uncounted] = await t.run(async (ctx) => {
+      const first = await insertMessage(ctx, threadId);
+      const second = await insertMessage(ctx, threadId);
+      return [first, second];
+    });
+
+    // Pretend both messages share the boundary timestamp and the last page counted only the first.
+    await t.run(async (ctx) => {
+      const first = await ctx.db.get(counted);
+      if (!first) throw new Error("Missing message");
+      await ctx.db.patch(threadId, {
+        messageCountBackfill: {
+          cursor: "unused",
+          countedThrough: first._creationTime,
+          boundaryIds: [counted],
+          messages: 1,
+          attachments: 0,
+        },
+      });
+      const second = await ctx.db.get(uncounted);
+      if (!second) throw new Error("Missing message");
+      await adjustThreadCounts(ctx.db, threadId, [
+        { messageId: uncounted, creationTime: first._creationTime, messages: -1, attachments: 0 },
+      ]);
+    });
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill?.messages).toBe(1);
+
+    await t.run(async (ctx) => {
+      const first = await ctx.db.get(counted);
+      if (!first) throw new Error("Missing message");
+      await adjustThreadCounts(ctx.db, threadId, [
+        { messageId: counted, creationTime: first._creationTime, messages: -1, attachments: 0 },
+      ]);
+    });
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill?.messages).toBe(0);
   });
 });

@@ -402,10 +402,19 @@ export default defineSchema(
       messageCount: v.optional(v.number()),
       // Files across the thread's messages, kept current like `messageCount`.
       attachmentCount: v.optional(v.number()),
-      // Set while the backfill is counting this thread: totals for the messages up to `countedThrough`
-      // (a `_creationTime`). The trigger corrects them when a message already counted changes.
+      // Set while a title is being regenerated: the title to put back if it fails, and which request may.
+      titleRegeneration: v.optional(v.object({ token: v.string(), previousTitle: v.string() })),
+      // Set while the backfill is counting this thread: where to resume, and totals for the messages counted
+      // so far, which are those before `countedThrough` (a `_creationTime`) plus `boundaryIds` at it. The
+      // trigger corrects the totals when a message already counted changes.
       messageCountBackfill: v.optional(
-        v.object({ countedThrough: v.number(), messages: v.number(), attachments: v.number() }),
+        v.object({
+          cursor: v.string(),
+          countedThrough: v.number(),
+          boundaryIds: v.array(v.id("messages")),
+          messages: v.number(),
+          attachments: v.number(),
+        }),
       ),
 
       latestModel: v.string(),

@@ -3,7 +3,7 @@ import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
 import { convexQuery } from "@convex-dev/react-query";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -48,7 +48,8 @@ import { useThreadPin } from "@/lib/threads/use-thread-pin";
 import { regenerateThreadTitle } from "@/lib/trpc/client";
 import { tryCatch } from "@/lib/utils";
 
-const routeApi = getRouteApi("/settings/threads");
+const LIBRARY_PATH = "/settings/threads";
+const routeApi = getRouteApi(LIBRARY_PATH);
 
 // The bulk mutation accepts this many threads per call.
 const BULK_CHUNK_SIZE = 500;
@@ -77,6 +78,7 @@ function selectLibrary(library: ThreadLibraryData) {
 export function ThreadLibrary() {
   const routeSearch = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
+  const router = useRouter();
   const { data } = useSuspenseQuery({ ...threadLibraryQuery, select: selectLibrary });
   // A group filter for a group that no longer exists (deleted, or an old bookmark) would hide every
   // thread while the toolbar has no name to show for it, so it falls back to all groups.
@@ -97,7 +99,12 @@ export function ThreadLibrary() {
 
   const [selected, setSelected] = useState<ReadonlySet<Id<"threads">>>(() => new Set());
   const [dialog, setDialog] = useState<RowDialog>(null);
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  // The threads to delete, fixed when the dialog opens so a selected thread that finishes generating
+  // meanwhile doesn't join a batch the dialog said would leave it out.
+  const [bulkDelete, setBulkDelete] = useState<{
+    threadIds: ReadonlyArray<Id<"threads">>;
+    runningCount: number;
+  } | null>(null);
   const [bulkPending, startBulk] = useTransition();
   const [now, setNow] = useState(() => Date.now());
 
@@ -151,6 +158,9 @@ export function ThreadLibrary() {
   const selectedIds = useMemo(() => new Set(selectedRows.map((thread) => thread._id)), [selectedRows]);
 
   function updateSearch(patch: Partial<LibrarySearch>) {
+    // A debounced search can land after the user has clicked away while the next page still loads. This
+    // navigator targets Threads, so it would replace that navigation and pull them back here.
+    if (router.latestLocation.pathname.replace(/\/$/, "") !== LIBRARY_PATH) return;
     // Anything but a page change reshapes the list, so it starts again from the first page.
     const resetsPage = Object.keys(patch).some((key) => key !== "page");
     void navigate({
@@ -240,7 +250,10 @@ export function ThreadLibrary() {
       });
       return;
     }
-    setBulkDeleteOpen(true);
+    setBulkDelete({
+      threadIds: selectedRows.filter((thread) => !isRunning(thread)).map((thread) => thread._id),
+      runningCount: selectedRows.filter(isRunning).length,
+    });
   }
 
   const actions: ThreadRowActions = {
@@ -373,12 +386,14 @@ export function ThreadLibrary() {
         onClear={() => setSelected(new Set())}
       />
 
-      {bulkDeleteOpen && (
+      {bulkDelete && (
         <BulkDeleteDialog
           open
-          threadIds={selectedRows.filter((thread) => !isRunning(thread)).map((thread) => thread._id)}
-          runningCount={selectedRows.filter(isRunning).length}
-          onOpenChange={setBulkDeleteOpen}
+          threadIds={bulkDelete.threadIds}
+          runningCount={bulkDelete.runningCount}
+          onOpenChange={(open) => {
+            if (!open) setBulkDelete(null);
+          }}
           onDeleted={() => setSelected(new Set())}
         />
       )}

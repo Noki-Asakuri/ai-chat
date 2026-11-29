@@ -10,8 +10,6 @@ import { createServerConvexClient } from "../../libs/convex";
 
 import { protectedProcedure, router } from "../index";
 
-const REGENERATING_TITLE = "Regenerating...";
-
 const threadIdSchema = z.string().pipe(z.custom<Id<"threads">>());
 const profileIdSchema = z.string().pipe(z.custom<Id<"profiles">>());
 
@@ -69,25 +67,12 @@ export const threadRouter = router({
     }
 
     // Only once there is something to summarize, so a failed check leaves the old title in place.
-    await convexClient.mutation(api.functions.threads.updateThreadTitle, {
-      threadId: threadId,
-      title: REGENERATING_TITLE,
-      // Not over a title saved since we read it, like an overlapping regeneration's result.
-      onlyIfTitle: title,
-    });
+    const token = await convexClient.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
 
     try {
       await generateThreadTitleFromPartsAndSave(convexClient, { threadId, parts: firstUser.parts });
     } catch (error) {
-      // Only while the placeholder is still there, since an overlapping request may already have saved a real
-      // title. And never "restore" the placeholder itself, which is what an overlapping request read as the old title.
-      if (title !== REGENERATING_TITLE) {
-        await convexClient.mutation(api.functions.threads.updateThreadTitle, {
-          threadId,
-          title,
-          onlyIfTitle: REGENERATING_TITLE,
-        });
-      }
+      await convexClient.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
       throw error;
     }
 
