@@ -42,27 +42,49 @@ import { useSyncThreadModelConfig } from "./sync-thread-model-config";
 // messages. Until its pending reply exists nothing else stops a second send in the same chat.
 const startingSends = new Set<string>();
 
+type SentFrom = {
+  chatKey: string;
+  path: string | undefined;
+  groupId: Id<"groups"> | null;
+};
+
+function getSentFrom(chatKey: string): SentFrom {
+  return {
+    chatKey,
+    path: globalThis.location?.pathname,
+    groupId: useThreadStore.getState().activeGroupId,
+  };
+}
+
+/** The user is still in the chat a send started from: same page, and for a new chat the same session and group. */
+function isStillIn(sentFrom: SentFrom): boolean {
+  if (globalThis.location?.pathname !== sentFrom.path) return false;
+  if (!sentFrom.chatKey.startsWith("new-chat-")) return true;
+  const { newChatKey, activeGroupId } = useThreadStore.getState();
+  return sentFrom.chatKey === `new-chat-${newChatKey}` && sentFrom.groupId === activeGroupId;
+}
+
 /**
  * Gives back a draft whose send couldn't start. In the same chat it goes back into the composer,
- * ahead of anything typed since; after moving to another chat it's offered instead, so it can't
- * slip into a message meant for that chat.
+ * ahead of anything typed since, keeping only the files the chat's model can read. After moving
+ * to another chat it's offered from a toast that stays until dismissed, so it can't slip into a
+ * message meant for that chat, and isn't lost when the toast would have timed out.
  */
 function putBackDraft(
-  sentFrom: { chatKey: string; path: string | undefined },
+  sentFrom: SentFrom,
   draft: { input: string; attachments: UserAttachment[] },
+  getModel: () => string,
 ) {
-  const stillHere =
-    globalThis.location?.pathname === sentFrom.path &&
-    (!sentFrom.chatKey.startsWith("new-chat-") ||
-      sentFrom.chatKey === `new-chat-${useThreadStore.getState().newChatKey}`);
   const description = "Your message wasn't sent. Try again.";
-  if (stillHere) {
+  if (isStillIn(sentFrom)) {
     chatStoreActions.restoreDraft(draft);
+    chatStoreActions.retainCompatibleAttachments(getModel());
     toast.error("Couldn't load your profiles", { description });
     return;
   }
   toast.error("Couldn't load your profiles", {
     description,
+    timeout: 0,
     actionProps: { children: "Put draft back", onClick: () => chatStoreActions.restoreDraft(draft) },
   });
 }
@@ -136,7 +158,7 @@ export function useSendChatMessage() {
 
     // The draft is taken as it is now and cleared at once: the composer is shared by every chat, so
     // nothing typed later (maybe in another chat, for another model) can be swept into this send.
-    const sentFrom = { chatKey, path: globalThis.location?.pathname };
+    const sentFrom = getSentFrom(chatKey);
     chatStoreActions.resetInput();
 
     // Everything up to the pending reply, which then blocks another send in this chat by itself.
@@ -164,7 +186,7 @@ export function useSendChatMessage() {
       if (profileError) {
         // Sending now could save this chat with no profile, even though its group has one.
         console.error("[Chat] Failed to load the chat's profile before sending", profileError);
-        putBackDraft(sentFrom, { input: composerInput, attachments });
+        putBackDraft(sentFrom, { input: composerInput, attachments }, () => configStoreApi.getState().model);
         return null;
       }
 
@@ -192,7 +214,10 @@ export function useSendChatMessage() {
 
         createdThreadId = threadId;
         startingSends.add(threadId);
-        await navigate({ to: "/threads/$threadId", params: { threadId: toUUID(threadId) } });
+        // Opened only if the user is still on that new chat; otherwise it waits in the sidebar.
+        if (isStillIn(sentFrom)) {
+          await navigate({ to: "/threads/$threadId", params: { threadId: toUUID(threadId) } });
+        }
       }
 
       const abortController = new AbortController();
