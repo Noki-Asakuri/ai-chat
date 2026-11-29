@@ -3,7 +3,6 @@ import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvex } from "convex/react";
-import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,12 +15,13 @@ import { parseComposerInput, resolveComposerAttachments } from "@/lib/chat/compo
 import { tryGetModelData } from "@/lib/chat/models";
 import { emitStreamFeedback } from "@/lib/chat/stream-feedback";
 import { setStickyToBottom } from "@/lib/chat/scroll-stickiness";
+import { offerDraftBack, restoreIntoComposer, type UnsentDraft, useComposerUnsentDrafts } from "@/lib/chat/unsent-drafts";
 import { chatStoreActions, useChatStore } from "@/lib/store/chat-store";
 import { messageStoreActions, useMessageStore } from "@/lib/store/messages-store";
 import { resolveMessageProfile } from "@/lib/profiles/chat-profile";
 import { profileLibraryQuery } from "@/lib/profiles/profile-library";
 import { threadStoreActions, useThreadStore } from "@/lib/store/thread-store";
-import type { ChatRequestBody, UserAttachment } from "@/lib/types";
+import type { ChatRequestBody } from "@/lib/types";
 import { fromUUID, toUUID, tryCatch } from "@/lib/utils";
 
 import {
@@ -66,32 +66,17 @@ function isStillIn(sentFrom: SentFrom): boolean {
 }
 
 /**
- * Gives back a draft whose send couldn't start. In the same chat it goes back into the composer,
- * ahead of anything typed since, keeping only the files the chat's model can read. After moving
- * to another chat it's offered from a toast that stays until dismissed, so it can't slip into a
- * message meant for that chat, and isn't lost when the toast would have timed out.
+ * Gives back a draft whose send couldn't start. In the same chat it goes straight back into the
+ * composer. After moving to another chat it's offered from a toast instead, so it can't slip into
+ * a message meant for that chat.
  */
-function putBackDraft(sentFrom: SentFrom, draft: { input: string; attachments: UserAttachment[] }) {
-  const description = "Your message wasn't sent. Try again.";
-  if (isStillIn(sentFrom)) {
-    restoreIntoComposer(draft);
-    toast.error("Couldn't load your profiles", { description });
+function putBackDraft(sentFrom: SentFrom, draft: UnsentDraft) {
+  if (!isStillIn(sentFrom)) {
+    offerDraftBack(draft);
     return;
   }
-  toast.error("Couldn't load your profiles", {
-    description,
-    timeout: 0,
-    actionProps: { children: "Put draft back", onClick: () => restoreIntoComposer(draft) },
-  });
-}
-
-// The settings of the chat whose composer is on screen. A draft can be put back from the toast
-// after moving to another chat, so its files are checked against that chat's model, not the old one.
-let composerConfigStore: ReturnType<typeof useConfigStoreApi> | undefined;
-
-function restoreIntoComposer(draft: { input: string; attachments: UserAttachment[] }) {
-  chatStoreActions.restoreDraft(draft);
-  if (composerConfigStore) chatStoreActions.retainCompatibleAttachments(composerConfigStore.getState().model);
+  restoreIntoComposer(draft);
+  toast.error("Couldn't load your profiles", { description: "Your message wasn't sent. Try again." });
 }
 
 type CreateMessage = (typeof api.functions.messages.addMessagesToThread)["_args"]["messages"][number];
@@ -103,12 +88,7 @@ export function useSendChatMessage() {
   const queryClient = useQueryClient();
   const params = useParams({ from: "/_chat/threads/$threadId", shouldThrow: false });
 
-  useEffect(() => {
-    composerConfigStore = configStoreApi;
-    return () => {
-      if (composerConfigStore === configStoreApi) composerConfigStore = undefined;
-    };
-  }, [configStoreApi]);
+  useComposerUnsentDrafts(configStoreApi);
 
   const convexClient = useConvex();
   const { syncThreadModelConfig } = useSyncThreadModelConfig();
