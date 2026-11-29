@@ -8,7 +8,6 @@ export const triggers = new Triggers<DataModel>();
 
 /** How one message write moves its thread's counts. */
 export type ThreadCountChange = {
-  messageId: Id<"messages">;
   creationTime: number;
   messages: number;
   attachments: number;
@@ -48,17 +47,19 @@ export async function adjustThreadCounts(
 
   const progress = thread.messageCountBackfill;
   if (progress) {
-    const counted = relevant.filter(
-      (change) =>
-        change.creationTime < progress.countedThrough ||
-        (change.creationTime === progress.countedThrough && progress.boundaryIds.includes(change.messageId)),
-    );
-    if (counted.length > 0) {
-      patch.messageCountBackfill = {
-        ...progress,
-        messages: Math.max(0, progress.messages + sum(counted, "messages")),
-        attachments: Math.max(0, progress.attachments + sum(counted, "attachments")),
-      };
+    // Messages sharing the boundary timestamp (possible in imported data) may sit on either side of the
+    // saved cursor, so a change to one can't be placed. Restart the count instead; it's rare and stays exact.
+    if (relevant.some((change) => change.creationTime === progress.countedThrough)) {
+      patch.messageCountBackfill = undefined;
+    } else {
+      const counted = relevant.filter((change) => change.creationTime < progress.countedThrough);
+      if (counted.length > 0) {
+        patch.messageCountBackfill = {
+          ...progress,
+          messages: Math.max(0, progress.messages + sum(counted, "messages")),
+          attachments: Math.max(0, progress.attachments + sum(counted, "attachments")),
+        };
+      }
     }
   }
 
@@ -74,7 +75,6 @@ triggers.register("messages", async (ctx, change) => {
   if (change.operation === "insert") {
     await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
       {
-        messageId: change.id,
         creationTime: change.newDoc._creationTime,
         messages: 1,
         attachments: change.newDoc.attachments.length,
@@ -86,7 +86,6 @@ triggers.register("messages", async (ctx, change) => {
   if (change.operation === "delete") {
     await adjustThreadCounts(ctx.db, change.oldDoc.threadId, [
       {
-        messageId: change.id,
         creationTime: change.oldDoc._creationTime,
         messages: -1,
         attachments: -change.oldDoc.attachments.length,
@@ -97,7 +96,7 @@ triggers.register("messages", async (ctx, change) => {
 
   const attachments = change.newDoc.attachments.length - change.oldDoc.attachments.length;
   await adjustThreadCounts(ctx.db, change.newDoc.threadId, [
-    { messageId: change.id, creationTime: change.newDoc._creationTime, messages: 0, attachments },
+    { creationTime: change.newDoc._creationTime, messages: 0, attachments },
   ]);
 });
 

@@ -160,7 +160,8 @@ export function ThreadLibrary() {
   function updateSearch(patch: Partial<LibrarySearch>) {
     // A debounced search can land after the user has clicked away while the next page still loads. This
     // navigator targets Threads, so it would replace that navigation and pull them back here.
-    if (router.latestLocation.pathname.replace(/\/$/, "") !== LIBRARY_PATH) return;
+    // Routes match case-insensitively, so compare the same way.
+    if (router.latestLocation.pathname.replace(/\/$/, "").toLowerCase() !== LIBRARY_PATH) return;
     // Anything but a page change reshapes the list, so it starts again from the first page.
     const resetsPage = Object.keys(patch).some((key) => key !== "page");
     void navigate({

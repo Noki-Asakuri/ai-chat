@@ -536,6 +536,36 @@ describe("title regeneration", () => {
     expect(await title()).toBe("New");
   });
 
+  test("a stale regeneration's result doesn't replace a rename or a newer regeneration", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+    const title = async () => (await t.run((ctx) => ctx.db.get(threadId)))?.title;
+
+    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    await t.mutation(api.functions.threads.updateThreadTitle, { threadId, title: "Manual" });
+    await t.mutation(api.functions.threads.updateThreadTitle, {
+      threadId,
+      title: "Generated A",
+      regenerationToken: tokenA,
+    });
+    expect(await title()).toBe("Manual");
+
+    const tokenB = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenC = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    await t.mutation(api.functions.threads.updateThreadTitle, {
+      threadId,
+      title: "Generated C",
+      regenerationToken: tokenC,
+    });
+    await t.mutation(api.functions.threads.updateThreadTitle, {
+      threadId,
+      title: "Generated B",
+      regenerationToken: tokenB,
+    });
+    expect(await title()).toBe("Generated C");
+  });
+
   test("overlapping regenerations that both fail end on the original title", async () => {
     const t = setup();
     await insertUser(t);
@@ -551,43 +581,35 @@ describe("title regeneration", () => {
 });
 
 describe("backfill boundary", () => {
-  test("only messages listed at the boundary timestamp correct the running totals", async () => {
+  test("a change at the boundary timestamp restarts the count, which still ends exact", async () => {
+    vi.useFakeTimers();
     const t = setup();
     const threadId = await insertThread(t);
-    const [counted, uncounted] = await t.run(async (ctx) => {
-      const first = await insertMessage(ctx, threadId);
-      const second = await insertMessage(ctx, threadId);
-      return [first, second];
+    const boundary = await t.run(async (ctx) => {
+      await insertMessage(ctx, threadId);
+      return await insertMessage(ctx, threadId);
     });
 
-    // Pretend both messages share the boundary timestamp and the last page counted only the first.
     await t.run(async (ctx) => {
-      const first = await ctx.db.get(counted);
-      if (!first) throw new Error("Missing message");
+      const message = await ctx.db.get(boundary);
+      if (!message) throw new Error("Missing message");
       await ctx.db.patch(threadId, {
         messageCountBackfill: {
           cursor: "unused",
-          countedThrough: first._creationTime,
-          boundaryIds: [counted],
-          messages: 1,
+          countedThrough: message._creationTime,
+          messages: 2,
           attachments: 0,
         },
       });
-      const second = await ctx.db.get(uncounted);
-      if (!second) throw new Error("Missing message");
       await adjustThreadCounts(ctx.db, threadId, [
-        { messageId: uncounted, creationTime: first._creationTime, messages: -1, attachments: 0 },
+        { creationTime: message._creationTime, messages: -1, attachments: 0 },
       ]);
+      await ctx.db.delete(boundary);
     });
-    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill?.messages).toBe(1);
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill).toBeUndefined();
 
-    await t.run(async (ctx) => {
-      const first = await ctx.db.get(counted);
-      if (!first) throw new Error("Missing message");
-      await adjustThreadCounts(ctx.db, threadId, [
-        { messageId: counted, creationTime: first._creationTime, messages: -1, attachments: 0 },
-      ]);
-    });
-    expect((await t.run((ctx) => ctx.db.get(threadId)))?.messageCountBackfill?.messages).toBe(0);
+    await t.mutation(internal.migrations.countThreadMessagesPage, { threadId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await getCounts(t, threadId)).toEqual({ messages: 1, attachments: 0 });
   });
 });

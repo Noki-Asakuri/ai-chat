@@ -405,13 +405,12 @@ export default defineSchema(
       // Set while a title is being regenerated: the title to put back if it fails, and which request may.
       titleRegeneration: v.optional(v.object({ token: v.string(), previousTitle: v.string() })),
       // Set while the backfill is counting this thread: where to resume, and totals for the messages counted
-      // so far, which are those before `countedThrough` (a `_creationTime`) plus `boundaryIds` at it. The
-      // trigger corrects the totals when a message already counted changes.
+      // so far, through the message created at `countedThrough`. The trigger corrects the totals when a
+      // message already counted changes.
       messageCountBackfill: v.optional(
         v.object({
           cursor: v.string(),
           countedThrough: v.number(),
-          boundaryIds: v.array(v.id("messages")),
           messages: v.number(),
           attachments: v.number(),
         }),

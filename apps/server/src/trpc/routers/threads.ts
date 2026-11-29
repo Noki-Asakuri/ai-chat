@@ -70,7 +70,11 @@ export const threadRouter = router({
     const token = await convexClient.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
 
     try {
-      await generateThreadTitleFromPartsAndSave(convexClient, { threadId, parts: firstUser.parts });
+      await generateThreadTitleFromPartsAndSave(convexClient, {
+        threadId,
+        parts: firstUser.parts,
+        regenerationToken: token,
+      });
     } catch (error) {
       await convexClient.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
       throw error;

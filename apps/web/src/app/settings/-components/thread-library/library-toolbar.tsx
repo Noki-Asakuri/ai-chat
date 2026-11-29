@@ -315,7 +315,12 @@ function FiltersPopover({ search, now, onChange }: FiltersPopoverProps) {
         )}
       </PopoverTrigger>
 
-      <PopoverContent align="end" includeArrow={false} className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0">
+      {/* Capped to the space the positioner leaves, so short screens can scroll to the count filters. */}
+      <PopoverContent
+        align="end"
+        includeArrow={false}
+        className="max-h-(--available-height) w-[min(22rem,calc(100vw-2rem))] gap-0 overflow-y-auto overscroll-contain p-0"
+      >
         <FilterSection title="Status">
           <ToggleGroup
             variant="outline"

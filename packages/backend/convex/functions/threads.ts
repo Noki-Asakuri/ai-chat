@@ -669,13 +669,20 @@ export const getThreadPageMeta = authenticatedUserIdQuery({
 });
 
 export const updateThreadTitle = authenticatedMutation({
-  args: { threadId: v.id("threads"), title: v.string() },
+  args: {
+    threadId: v.id("threads"),
+    title: v.string(),
+    // A regenerated title passes its `beginTitleRegeneration` token, and saves only while that regeneration is
+    // still the latest: a rename or a newer regeneration since then wins.
+    regenerationToken: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const user = ctx.user;
 
     const thread = await ctx.db.get("threads", args.threadId);
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== user.userId) throw new Error("Not authorized");
+    if (args.regenerationToken !== undefined && thread.titleRegeneration?.token !== args.regenerationToken) return;
 
     // A saved title ends any regeneration in flight, so a failing one can't roll back over it.
     await ctx.db.patch(args.threadId, { title: args.title, titleRegeneration: undefined });

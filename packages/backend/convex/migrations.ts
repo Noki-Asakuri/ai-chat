@@ -516,8 +516,7 @@ export async function backfillThreadMessageCount(ctx: MutationCtx, thread: Doc<"
 
 // The running totals live on the thread, not in the job's arguments, so the trigger can correct them when a
 // message that was already counted is deleted or edited before the count finishes. Messages added meanwhile
-// sort after the saved cursor, so a later page counts them. Imported messages can share a `_creationTime`, so
-// the counted ones at the boundary are listed by id for the trigger.
+// sort after the saved cursor, so a later page counts them.
 export const countThreadMessagesPage = internalMutation({
   args: { threadId: v.id("threads") },
   returns: v.null(),
@@ -550,12 +549,8 @@ export const countThreadMessagesPage = internalMutation({
     }
 
     const countedThrough = page.page.at(-1)?._creationTime ?? progress?.countedThrough ?? -1;
-    const boundaryIds = [
-      ...(progress?.countedThrough === countedThrough ? progress.boundaryIds : []),
-      ...page.page.filter((message) => message._creationTime === countedThrough).map((message) => message._id),
-    ];
     await ctx.db.patch("threads", args.threadId, {
-      messageCountBackfill: { cursor: page.continueCursor, countedThrough, boundaryIds, messages, attachments },
+      messageCountBackfill: { cursor: page.continueCursor, countedThrough, messages, attachments },
     });
     await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, { threadId: args.threadId });
     return null;

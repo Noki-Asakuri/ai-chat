@@ -35,7 +35,12 @@ export async function generateNewThreadTitleAndSave(
 
 export async function generateThreadTitleFromPartsAndSave(
   convexClient: ConvexHttpClient,
-  options: { threadId: Id<"threads">; parts: Parameters<typeof getThreadTitleInput>[0] },
+  options: {
+    threadId: Id<"threads">;
+    parts: Parameters<typeof getThreadTitleInput>[0];
+    /** From `beginTitleRegeneration`: the title saves only if this regeneration is still the latest. */
+    regenerationToken?: string;
+  },
 ) {
   logger.debug("[Server] Updating thread title", { threadId: options.threadId });
   const titleInput = getThreadTitleInput(options.parts);
@@ -45,6 +50,7 @@ export async function generateThreadTitleFromPartsAndSave(
     await convexClient.mutation(api.functions.threads.updateThreadTitle, {
       threadId: options.threadId,
       title: titleInput.title,
+      regenerationToken: options.regenerationToken,
     });
     return;
   }
@@ -105,5 +111,6 @@ export async function generateThreadTitleFromPartsAndSave(
   await convexClient.mutation(api.functions.threads.updateThreadTitle, {
     threadId: options.threadId,
     title: text.trim(),
+    regenerationToken: options.regenerationToken,
   });
 }
