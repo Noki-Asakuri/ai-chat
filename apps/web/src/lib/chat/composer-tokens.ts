@@ -464,12 +464,14 @@ export function composerValueLength(value: ReadonlyArray<string | Token>): numbe
 /**
  * Rewrites chips for a message that is being sent: an added file's chip points at its saved
  * attachment once uploaded, and any file chip whose file isn't sent with the message becomes a
- * name chip, so the transcript shows the name as typed rather than reading it as markdown.
+ * name chip, so the transcript shows the name as typed rather than reading it as markdown. The
+ * chips of `uploadingIds`, files still uploading, stay as they are until they can be linked.
  */
 export function linkSentFileChips(
   text: string,
   attachmentIdByUploadId: ReadonlyMap<string, string>,
   sentAttachmentIds: ReadonlyArray<string>,
+  uploadingIds: ReadonlySet<string> = new Set(),
 ): string {
   const sent = new Set(sentAttachmentIds);
 
@@ -478,9 +480,10 @@ export function linkSentFileChips(
 
     if (segment.type === UPLOAD_TOKEN_TYPE) {
       const attachmentId = attachmentIdByUploadId.get(segment.value);
-      return attachmentId && sent.has(attachmentId)
-        ? { type: FILE_TOKEN_TYPE, value: attachmentId, label: segment.label }
-        : toNameToken(segment.label);
+      if (attachmentId && sent.has(attachmentId)) {
+        return { type: FILE_TOKEN_TYPE, value: attachmentId, label: segment.label };
+      }
+      return uploadingIds.has(segment.value) ? segment : toNameToken(segment.label);
     }
 
     if (segment.type === FILE_TOKEN_TYPE && !sent.has(segment.value)) return toNameToken(segment.label);
