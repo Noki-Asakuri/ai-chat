@@ -7,13 +7,19 @@ import { createContext, use, useMemo } from "react";
 import { defaultRehypePlugins, type Components, type StreamdownProps } from "streamdown";
 import { CONTINUE, SKIP, visit } from "unist-util-visit";
 
-import { fileChipClassName, FileChipContent, tokenChipClassName } from "../chat-textarea/token-chip";
+import {
+  fileChipClassName,
+  FileChipContent,
+  tokenChipClassName,
+  UploadChipContent,
+} from "../chat-textarea/token-chip";
 import { ImageLightboxProvider, ImageLightboxTrigger, type LightboxImage } from "../image-lightbox";
 
 import { StreamDownWrapper } from "./message-markdown";
 
 import { buildAttachmentUrl, toRawFileUrl } from "@/lib/assets/urls";
-import { FILE_TOKEN_TYPE, NAME_TOKEN_TYPE } from "@/lib/chat/composer-tokens";
+import { FILE_TOKEN_TYPE, NAME_TOKEN_TYPE, UPLOAD_TOKEN_TYPE } from "@/lib/chat/composer-tokens";
+import { useSendingUpload } from "@/lib/chat/sending-uploads";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -265,8 +271,24 @@ function splitByChips(text: string, chips: ReadonlyArray<MessageChip>): Array<Ha
 function ChipView({ chip }: { chip: MessageChip }) {
   const { attachments, imageIndexById } = use(MessageAttachmentsContext);
 
-  // The name of a file that wasn't sent reads as plain text.
-  if (chip.type === NAME_TOKEN_TYPE) {
+  // A file still uploading as its message is sent, previewed from the local file in this tab.
+  const upload = useSendingUpload(chip.type === UPLOAD_TOKEN_TYPE ? chip.value : undefined);
+  if (upload) {
+    return (
+      <span
+        data-slot="message-token"
+        data-token-type={chip.type}
+        title={chip.label}
+        className={fileChipClassName}
+      >
+        <UploadChipContent label={chip.label} upload={upload} />
+      </span>
+    );
+  }
+
+  // The name of a file that wasn't sent reads as plain text, as does a file uploading anywhere but
+  // this tab, which may never arrive if its tab went away mid-upload.
+  if (chip.type === NAME_TOKEN_TYPE || chip.type === UPLOAD_TOKEN_TYPE) {
     return (
       <span data-slot="message-token" data-token-type={chip.type}>
         {chip.label}

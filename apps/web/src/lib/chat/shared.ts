@@ -121,11 +121,13 @@ type UserMessageParts = {
 
 /**
  * The parts a user message is saved with, and the parts the model reads for it. Chips of the
- * files sent point at their saved attachments; chips of anything else become plain names.
+ * files sent point at their saved attachments; chips of files still uploading (`uploadingIds`, by
+ * tray id) stay as they are; chips of anything else become plain names.
  */
 export function buildUserMessageParts(
   displayText: string,
   attachments: ReadonlyArray<SentAttachment>,
+  uploadingIds?: ReadonlySet<string>,
 ): UserMessageParts {
   const attachmentIdByUploadId = new Map(
     attachments.flatMap((attachment) =>
@@ -136,6 +138,7 @@ export function buildUserMessageParts(
     displayText,
     attachmentIdByUploadId,
     attachments.map((attachment) => attachment.attachmentId),
+    uploadingIds,
   );
   // Text that is only chips of files sent with the message adds nothing to the files themselves.
   const onlySentFiles = splitMessageTokens(text).every((segment) =>
@@ -161,6 +164,61 @@ export function buildUserMessageParts(
       attachments,
     ),
   };
+}
+
+type LinkSentUploadsOptions = {
+  displayText: string;
+  /** Past files, saved with the message when it was first saved. */
+  referencedAttachments: SentAttachment[];
+  /** Files added in the composer, first saved as `upload` chips and held for their previews. */
+  uploads: UserAttachment[];
+  upload: (uploads: UserAttachment[]) => Promise<SentAttachment[]>;
+  /** Saves the message again with these parts and files. */
+  save: (update: { parts: ChatMessage["parts"]; attachmentIds: Array<Id<"attachments">> }) => Promise<void>;
+  /** Lets go of the held files, once their chips no longer need them. */
+  release: () => void;
+};
+
+/**
+ * Uploads a sent message's added files and saves the message with its chips pointing at them,
+ * returning what the model reads for it. If that fails, the message is saved with those chips as
+ * their names, as for any file not sent, and the error is thrown on. The held files are let go of
+ * either way.
+ */
+export async function linkSentUploads({
+  displayText,
+  referencedAttachments,
+  uploads,
+  upload,
+  save,
+  release,
+}: LinkSentUploadsOptions): Promise<UIChatMessage["parts"]> {
+  try {
+    const sentAttachments = [...referencedAttachments, ...(await upload(uploads))];
+    const { displayParts, requestParts } = buildUserMessageParts(displayText, sentAttachments);
+
+    if (sentAttachments.length > 0) {
+      await save({
+        parts: displayParts,
+        attachmentIds: sentAttachments.map((attachment) => attachment.attachmentId),
+      });
+    }
+    return requestParts;
+  } catch (error) {
+    if (uploads.length > 0) {
+      try {
+        await save({
+          parts: buildUserMessageParts(displayText, referencedAttachments).displayParts,
+          attachmentIds: referencedAttachments.map((attachment) => attachment.attachmentId),
+        });
+      } catch (revertError) {
+        console.error("[Chat] Failed to unlink chips of files not uploaded", revertError);
+      }
+    }
+    throw error;
+  } finally {
+    release();
+  }
 }
 
 /**

@@ -3,7 +3,7 @@ import { afterAll, describe, expect, mock, setDefaultTimeout, test } from "bun:t
 setDefaultTimeout(20_000);
 
 await import("@/test/dom");
-const { render } = await import("@testing-library/react");
+const { act, render } = await import("@testing-library/react");
 
 await mock.module("@/lib/assets/urls", () => ({
   buildAttachmentUrl: (path: string) => `https://files.test/${path}`,
@@ -33,7 +33,58 @@ function renderText(text: string) {
   return render(<MessageUserText text={text} attachments={attachments} />);
 }
 
+const { holdSendingUploads } = await import("@/lib/chat/sending-uploads");
+
 describe("MessageUserText", () => {
+  test("shows a file still uploading as a chip previewed from the local file", () => {
+    const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    const release = holdSendingUploads([{ id: "u1", file, type: "pdf" }]);
+    const { container, unmount } = renderText("Read [@notes.pdf](upload:u1) please");
+    try {
+      const chip = container.querySelector('[data-slot="message-token"][data-token-type="upload"]');
+
+      // Its name, then its size from the local file.
+      expect(chip?.textContent?.startsWith("notes.pdf")).toBe(true);
+      expect(chip?.querySelector(".tabular-nums")).not.toBeNull();
+      expect(chip?.className).toContain("ring-border");
+      expect(container.textContent).not.toContain("upload:");
+    } finally {
+      // Unmounted first, so letting go of the file doesn't re-render a chip outside act().
+      unmount();
+      release();
+    }
+  });
+
+  test("shows a file not uploading from this tab as its name", () => {
+    const { container } = renderText("Read [@notes.pdf](upload:u2)");
+    const chip = container.querySelector('[data-slot="message-token"][data-token-type="upload"]');
+
+    expect(chip?.textContent).toBe("notes.pdf");
+    expect(chip?.className).toBe("");
+    expect(container.textContent).toBe("Read notes.pdf");
+  });
+
+  test("shows a file as its name once its upload is released", () => {
+    const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    holdSendingUploads([{ id: "u3", file, type: "pdf" }])();
+    const { container } = renderText("Read [@notes.pdf](upload:u3)");
+
+    expect(container.querySelector('[data-slot="message-token"]')?.className).toBe("");
+  });
+
+  test("turns a shown chip into its name when its upload is released", () => {
+    const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    const release = holdSendingUploads([{ id: "u4", file, type: "pdf" }]);
+    const { container } = renderText("Read [@notes.pdf](upload:u4)");
+    const chip = () => container.querySelector('[data-slot="message-token"]');
+    expect(chip()?.className).toContain("ring-border");
+
+    act(() => release());
+
+    expect(chip()?.className).toBe("");
+    expect(container.textContent).toBe("Read notes.pdf");
+  });
+
   test("shows file tokens as chips inline with the text", () => {
     const { container } = renderText("What is [@cat\\_1.webp](file:attachment_cat) doing?");
     const chip = container.querySelector('[data-slot="message-token"][data-token-type="file"]');

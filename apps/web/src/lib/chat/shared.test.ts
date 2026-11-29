@@ -5,7 +5,15 @@ import { toText } from "@ui-sdk/react/token-input";
 
 import { buildAttachmentUrl } from "../assets/urls";
 import { linkAttachmentNames, parseComposerInput } from "./composer-tokens";
-import { buildUserMessageParts, convertToUIChatMessages, describeAttachments } from "./shared";
+import {
+  buildUserMessageParts,
+  convertToUIChatMessages,
+  describeAttachments,
+  linkSentUploads,
+  type SentAttachment,
+} from "./shared";
+import { getSendingUpload, holdSendingUploads } from "./sending-uploads";
+import type { UserAttachment } from "../types";
 
 const photo = { name: "a.png", size: 2048, mimeType: "image/png", path: "u/t/a.png" };
 const photoUrl = buildAttachmentUrl(photo.path, photo.mimeType);
@@ -150,9 +158,21 @@ describe("buildUserMessageParts", () => {
     expect(displayParts[0]).toEqual({ type: "text", text: "Again [@a.png](file:old)", state: "done" });
   });
 
-  test("saves name chips for files that are still uploading", () => {
+  test("saves name chips for files not sent with the message", () => {
     const { displayParts } = buildUserMessageParts("See [@a.png](upload:u1)", []);
     expect(displayParts).toEqual([{ type: "text", text: "See [@a.png](name:)", state: "done" }]);
+  });
+
+  test("keeps the chips of files still uploading, and names the rest", () => {
+    const { displayParts, requestParts } = buildUserMessageParts(
+      "See [@a.png](upload:u1) and [@b.pdf](upload:u2)",
+      [],
+      new Set(["u1"]),
+    );
+    expect(displayParts).toEqual([
+      { type: "text", text: "See [@a.png](upload:u1) and [@b.pdf](name:)", state: "done" },
+    ]);
+    expect(requestParts).toEqual([{ type: "text", text: "See a.png and b.pdf" }]);
   });
 
   test("sends literal text that looks like a chip as typed", () => {
@@ -234,5 +254,77 @@ describe("buildUserMessageParts", () => {
     const { displayParts, requestParts } = buildUserMessageParts("", [uploadedPhoto]);
     expect(displayParts).toEqual([photoPart]);
     expect(requestParts.map((part) => part.type)).toEqual(["text", "file"]);
+  });
+});
+
+async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof Error) return error;
+  }
+  throw new Error("Expected the promise to reject with an Error");
+}
+
+describe("linkSentUploads", () => {
+  const text = "See [@a.png](upload:u1)";
+  const tray: UserAttachment[] = [{ id: "u1", file: new File(["png"], "a.png"), type: "image" }];
+  const uploaded: SentAttachment = { ...photo, attachmentId: attachmentId("att1"), uploadId: "u1" };
+
+  function setUp(upload: () => Promise<SentAttachment[]>, failSaves = 0) {
+    const saves: Array<{ parts: unknown; attachmentIds: unknown }> = [];
+    const options = {
+      displayText: text,
+      referencedAttachments: [],
+      uploads: tray,
+      upload,
+      save: async (update: { parts: unknown; attachmentIds: unknown }) => {
+        saves.push(update);
+        if (saves.length <= failSaves) throw new Error("save failed");
+      },
+      release: holdSendingUploads(tray),
+    };
+    return { saves, options };
+  }
+
+  test("saves the chips linked to the uploaded files, then lets go of the local files", async () => {
+    const { saves, options } = setUp(async () => [uploaded]);
+    expect(getSendingUpload("u1")).toBe(tray[0]);
+
+    const requestParts = await linkSentUploads(options);
+
+    expect(saves).toEqual([
+      {
+        parts: [
+          { type: "text", text: "See [@a.png](file:att1)", state: "done" },
+          { type: "file", url: photoUrl, mediaType: "image/png", filename: "a.png" },
+        ],
+        attachmentIds: ["att1"],
+      },
+    ]);
+    expect(requestParts.some((part) => part.type === "file")).toBe(true);
+    expect(getSendingUpload("u1")).toBeUndefined();
+  });
+
+  test("names the files' chips and rethrows when the upload fails", async () => {
+    const { saves, options } = setUp(() => Promise.reject(new Error("upload failed")));
+
+    expect(await rejectionOf(linkSentUploads(options))).toEqual(new Error("upload failed"));
+    expect(saves).toEqual([
+      { parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }], attachmentIds: [] },
+    ]);
+    expect(getSendingUpload("u1")).toBeUndefined();
+  });
+
+  test("names the files' chips when saving the linked chips fails", async () => {
+    const { saves, options } = setUp(async () => [uploaded], 1);
+
+    expect(await rejectionOf(linkSentUploads(options))).toEqual(new Error("save failed"));
+    expect(saves).toHaveLength(2);
+    expect(saves.at(-1)).toEqual({
+      parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }],
+      attachmentIds: [],
+    });
+    expect(getSendingUpload("u1")).toBeUndefined();
   });
 });

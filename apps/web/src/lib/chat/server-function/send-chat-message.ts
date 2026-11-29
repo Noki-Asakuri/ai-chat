@@ -9,9 +9,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useShallow } from "zustand/shallow";
 
-import { useConfigStore, useConfigStoreApi, useConfigStoreState } from "@/components/provider/config-provider";
+import {
+  useConfigStore,
+  useConfigStoreApi,
+  useConfigStoreState,
+} from "@/components/provider/config-provider";
 
 import { parseComposerInput, resolveComposerAttachments } from "@/lib/chat/composer-tokens";
+import { holdSendingUploads } from "@/lib/chat/sending-uploads";
 import { tryGetModelData } from "@/lib/chat/models";
 import { emitStreamFeedback } from "@/lib/chat/stream-feedback";
 import { setStickyToBottom } from "@/lib/chat/scroll-stickiness";
@@ -34,6 +39,7 @@ import { fromUUID, toUUID, tryCatch } from "@/lib/utils";
 import {
   buildUserMessageParts,
   convertToUIChatMessages,
+  linkSentUploads,
   processStreamResponse,
   type SentAttachment,
   uploadUserAttachment,
@@ -224,13 +230,14 @@ export function useSendChatMessage() {
 
       const abortController = new AbortController();
 
+      // Past files are saved with the message now. Added files keep their chips, previewed from the
+      // local files, until they're uploaded and saved with it below.
+      const uploadingIds = new Set(attachments.map((attachment) => attachment.id));
       const userMessage: CreateMessage = {
         messageId: crypto.randomUUID(),
         role: "user",
         status: "complete",
-        // Past files are saved with the message now. Added files show as their names until they're
-        // uploaded and saved with it below.
-        parts: buildUserMessageParts(displayText, referencedAttachments).displayParts,
+        parts: buildUserMessageParts(displayText, referencedAttachments, uploadingIds).displayParts,
         attachments: referencedAttachments.map((attachment) => attachment.attachmentId),
       };
 
@@ -250,10 +257,17 @@ export function useSendChatMessage() {
         },
       };
 
-      const assistantMessageId = await convexClient.mutation(api.functions.messages.addMessagesToThread, {
-        threadId,
-        messages: [userMessage, assistantMessage],
-      });
+      const releaseUploads = holdSendingUploads(attachments);
+      let assistantMessageId: Id<"messages">;
+      try {
+        assistantMessageId = await convexClient.mutation(api.functions.messages.addMessagesToThread, {
+          threadId,
+          messages: [userMessage, assistantMessage],
+        });
+      } catch (error) {
+        releaseUploads();
+        throw error;
+      }
 
       // Sending a new message is explicit intent to follow the latest response.
       if ("window" in globalThis) {
@@ -273,6 +287,7 @@ export function useSendChatMessage() {
         userMessage,
         requestModelParams,
         referencedAttachments,
+        releaseUploads,
       };
     }
 
@@ -290,25 +305,28 @@ export function useSendChatMessage() {
       userMessage,
       requestModelParams,
       referencedAttachments,
+      releaseUploads,
     } = started;
     threadId = started.threadId;
 
-    const sentAttachments: SentAttachment[] = [
-      ...referencedAttachments,
-      ...(await uploadUserAttachment(attachments, threadId)),
-    ];
-    const { displayParts, requestParts } = buildUserMessageParts(displayText, sentAttachments);
+    const sentThreadId = started.threadId;
+    const requestParts = await linkSentUploads({
+      displayText,
+      referencedAttachments,
+      uploads: attachments,
+      upload: (uploads) => uploadUserAttachment(uploads, sentThreadId),
+      save: async ({ parts, attachmentIds }) => {
+        await convexClient.mutation(api.functions.messages.addAttachmentsToMessage, {
+          messageId: userMessage.messageId,
+          parts,
+          attachmentIds,
+        });
+      },
+      release: releaseUploads,
+    });
 
     const messages = convertToUIChatMessages(messagesHistory);
     messages.push({ role: "user", id: userMessage.messageId, parts: requestParts });
-
-    if (sentAttachments.length > 0) {
-      await convexClient.mutation(api.functions.messages.addAttachmentsToMessage, {
-        messageId: userMessage.messageId,
-        parts: displayParts,
-        attachmentIds: sentAttachments.map((attachment) => attachment.attachmentId),
-      });
-    }
 
     try {
       const body: ChatRequestBody = {
