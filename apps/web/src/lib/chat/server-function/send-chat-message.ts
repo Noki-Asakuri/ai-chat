@@ -1,21 +1,33 @@
 import { api } from "@ai-chat/backend/convex/_generated/api";
 import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
+import { convexQuery } from "@convex-dev/react-query";
 import { useConvex } from "convex/react";
 import { toast } from "@/components/ui/toast";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useShallow } from "zustand/shallow";
 
-import { useConfigStore, useConfigStoreState } from "@/components/provider/config-provider";
+import { useConfigStore, useConfigStoreApi, useConfigStoreState } from "@/components/provider/config-provider";
 
 import { parseComposerInput, resolveComposerAttachments } from "@/lib/chat/composer-tokens";
 import { tryGetModelData } from "@/lib/chat/models";
 import { emitStreamFeedback } from "@/lib/chat/stream-feedback";
 import { setStickyToBottom } from "@/lib/chat/scroll-stickiness";
+import {
+  draftDelivered,
+  keepUnsentDraft,
+  offerDraftBack,
+  restoreIntoComposer,
+  type UnsentDraft,
+  useComposerUnsentDrafts,
+} from "@/lib/chat/unsent-drafts";
 import { chatStoreActions, useChatStore } from "@/lib/store/chat-store";
 import { messageStoreActions, useMessageStore } from "@/lib/store/messages-store";
-import { useThreadStore } from "@/lib/store/thread-store";
+import { resolveMessageProfile } from "@/lib/profiles/chat-profile";
+import { profileLibraryQuery } from "@/lib/profiles/profile-library";
+import { threadStoreActions, useThreadStore } from "@/lib/store/thread-store";
 import type { ChatRequestBody } from "@/lib/types";
 import { fromUUID, toUUID, tryCatch } from "@/lib/utils";
 
@@ -34,12 +46,57 @@ import {
 } from "./chat-errors";
 import { useSyncThreadModelConfig } from "./sync-thread-model-config";
 
+// Chats with a send that is still starting: waiting for its profile, or creating its thread and
+// messages. Until its pending reply exists nothing else stops a second send in the same chat.
+const startingSends = new Set<string>();
+
+type SentFrom = {
+  chatKey: string;
+  path: string | undefined;
+  groupId: Id<"groups"> | null;
+};
+
+function getSentFrom(chatKey: string): SentFrom {
+  return {
+    chatKey,
+    path: globalThis.location?.pathname,
+    groupId: useThreadStore.getState().activeGroupId,
+  };
+}
+
+/** The user is still in the chat a send started from: same page, and for a new chat the same session and group. */
+function isStillIn(sentFrom: SentFrom): boolean {
+  if (globalThis.location?.pathname !== sentFrom.path) return false;
+  if (!sentFrom.chatKey.startsWith("new-chat-")) return true;
+  const { newChatKey, activeGroupId } = useThreadStore.getState();
+  return sentFrom.chatKey === `new-chat-${newChatKey}` && sentFrom.groupId === activeGroupId;
+}
+
+/**
+ * Gives back a draft whose send couldn't start. In the same chat it goes straight back into the
+ * composer. After moving to another chat it's offered from a toast instead, so it can't slip into
+ * a message meant for that chat.
+ */
+function putBackDraft(sentFrom: SentFrom, draft: UnsentDraft, draftId: string) {
+  if (!isStillIn(sentFrom)) {
+    offerDraftBack(draft, draftId, "Couldn't load your profiles.");
+    return;
+  }
+  draftDelivered(draftId);
+  restoreIntoComposer(draft);
+  toast.error("Couldn't load your profiles", { description: "Your message wasn't sent. Try again." });
+}
+
 type CreateMessage = (typeof api.functions.messages.addMessagesToThread)["_args"]["messages"][number];
 
 export function useSendChatMessage() {
   const navigate = useNavigate();
   const configStore = useConfigStoreState();
+  const configStoreApi = useConfigStoreApi();
+  const queryClient = useQueryClient();
   const params = useParams({ from: "/_chat/threads/$threadId", shouldThrow: false });
+
+  useComposerUnsentDrafts(configStoreApi);
 
   const convexClient = useConvex();
   const { syncThreadModelConfig } = useSyncThreadModelConfig();
@@ -72,10 +129,20 @@ export function useSendChatMessage() {
     const lastMessage = messagesHistory[messagesHistory.length - 1];
 
     if (lastMessage?.status === "pending" || lastMessage?.status === "streaming") return;
+    // Each new chat (a fresh one after every "New chat") has its own key, as does each thread.
+    const chatKey = threadId ?? `new-chat-${useThreadStore.getState().newChatKey}`;
+    if (startingSends.has(chatKey)) return;
 
-    if (profileId && profileId !== modelParams.profile) {
-      configStore.setModelParams({ profile: profileId });
-      if (threadId) void syncThreadModelConfig({ threadId, modelParams: { profile: profileId } });
+    // Naming a profile is a hand pick even when it's the one already shown, so a later default
+    // can't replace it, and a thread saves it (the server skips a write that changes nothing).
+    if (profileId) {
+      configStore.chooseProfile(profileId);
+      if (threadId) {
+        void syncThreadModelConfig({ threadId, modelParams: { profile: profileId } });
+      } else {
+        // A new chat keeps the pick with its unsent draft, as the picker does.
+        threadStoreActions.rememberNewChatProfile(profileId);
+      }
     }
 
     // A message can be just attachments, with no text.
@@ -89,75 +156,142 @@ export function useSendChatMessage() {
       return;
     }
 
+    // The draft is taken as it is now and cleared at once: the composer is shared by every chat, so
+    // nothing typed later (maybe in another chat, for another model) can be swept into this send.
+    const sentFrom = getSentFrom(chatKey);
     chatStoreActions.resetInput();
+    // Its text is kept until the message is in its thread, so a reload meanwhile can't lose it.
+    const draftId = keepUnsentDraft(composerInput);
 
-    const requestModelParams = { ...modelParams, profile: profileId ?? modelParams.profile };
-    const acceptedInputs = tryGetModelData(model)?.modalities.input ?? [];
-    const [pastAttachments, pastAttachmentsError] = await tryCatch(
-      resolveComposerAttachments(convexClient, pastAttachmentIds),
-    );
-    if (pastAttachmentsError) {
-      console.error("[Chat] Failed to resolve referenced attachments", pastAttachmentsError);
-      toast.error("Couldn't attach referenced files", { description: pastAttachmentsError.message });
-    }
-    const referencedAttachments: SentAttachment[] = (pastAttachments ?? [])
-      .filter((attachment) => acceptedInputs.includes(attachment.type))
-      .map(({ _id, name, size, mimeType, path }) => ({ attachmentId: _id, name, size, mimeType, path }));
+    // Everything up to the pending reply, which then blocks another send in this chat by itself.
+    let createdThreadId: Id<"threads"> | null = null;
+    async function startSend() {
+      // The group is read once, here, so a new thread and its profile can't come from different
+      // groups if the sidebar switches while the steps below wait. A thread uses its own group.
+      const newChatGroupId = useThreadStore.getState().activeGroupId;
+      const [profile, profileError] = await tryCatch(
+        (async () => {
+          const threadMeta = threadId
+            ? await queryClient.query(convexQuery(api.functions.threads.getThreadPageMeta, { threadId }))
+            : undefined;
+          return resolveMessageProfile({
+            messageProfileId: profileId,
+            currentProfileId: modelParams.profile,
+            chosen: configStoreApi.getState().profileChosen,
+            // A thread that never saved a profile still follows its group's default.
+            savedProfileId: threadMeta?.latestModelParams.profile,
+            groupId: threadMeta ? threadMeta.groupId : newChatGroupId,
+            loadLibrary: () => queryClient.query(profileLibraryQuery),
+          });
+        })(),
+      );
+      if (profileError) {
+        // Sending now could save this chat with no profile, even though its group has one.
+        console.error("[Chat] Failed to load the chat's profile before sending", profileError);
+        putBackDraft(sentFrom, { input: composerInput, attachments }, draftId);
+        return null;
+      }
 
-    if (!threadId) {
-      threadId = await convexClient.mutation(api.functions.threads.createThread, {
-        groupId: useThreadStore.getState().activeGroupId,
-        latestModel: model,
-        latestModelParams: requestModelParams,
+      if (!threadId) threadStoreActions.forgetNewChatProfile();
+
+      const requestModelParams = { ...modelParams, profile };
+      const acceptedInputs = tryGetModelData(model)?.modalities.input ?? [];
+      const [pastAttachments, pastAttachmentsError] = await tryCatch(
+        resolveComposerAttachments(convexClient, pastAttachmentIds),
+      );
+      if (pastAttachmentsError) {
+        console.error("[Chat] Failed to resolve referenced attachments", pastAttachmentsError);
+        toast.error("Couldn't attach referenced files", { description: pastAttachmentsError.message });
+      }
+      const referencedAttachments: SentAttachment[] = (pastAttachments ?? [])
+        .filter((attachment) => acceptedInputs.includes(attachment.type))
+        .map(({ _id, name, size, mimeType, path }) => ({ attachmentId: _id, name, size, mimeType, path }));
+
+      if (!threadId) {
+        threadId = await convexClient.mutation(api.functions.threads.createThread, {
+          groupId: newChatGroupId,
+          latestModel: model,
+          latestModelParams: requestModelParams,
+        });
+
+        createdThreadId = threadId;
+        startingSends.add(threadId);
+        // Opened only if the user is still on that new chat; otherwise it waits in the sidebar.
+        if (isStillIn(sentFrom)) {
+          await navigate({ to: "/threads/$threadId", params: { threadId: toUUID(threadId) } });
+        }
+      }
+
+      const abortController = new AbortController();
+
+      const userMessage: CreateMessage = {
+        messageId: crypto.randomUUID(),
+        role: "user",
+        status: "complete",
+        // Past files are saved with the message now. Added files show as their names until they're
+        // uploaded and saved with it below.
+        parts: buildUserMessageParts(displayText, referencedAttachments).displayParts,
+        attachments: referencedAttachments.map((attachment) => attachment.attachmentId),
+      };
+
+      const assistantMessage: CreateMessage = {
+        messageId: crypto.randomUUID(),
+        role: "assistant",
+        status: "pending",
+        parts: [],
+        attachments: [],
+        metadata: {
+          model: { request: model, response: null },
+          finishReason: null,
+          timeToFirstTokenMs: 0,
+          usages: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
+          durations: { request: 0, reasoning: 0, text: 0 },
+          modelParams: requestModelParams,
+        },
+      };
+
+      const assistantMessageId = await convexClient.mutation(api.functions.messages.addMessagesToThread, {
+        threadId,
+        messages: [userMessage, assistantMessage],
       });
 
-      await navigate({ to: "/threads/$threadId", params: { threadId: toUUID(threadId) } });
+      // Sending a new message is explicit intent to follow the latest response.
+      if ("window" in globalThis) {
+        setStickyToBottom(true);
+        window.dispatchEvent(new Event("chat:force-scroll-bottom"));
+      }
+
+      messageStoreActions.setController(threadId, {
+        controller: abortController,
+        assistantMessageId,
+      });
+
+      return {
+        threadId,
+        abortController,
+        assistantMessageId,
+        userMessage,
+        requestModelParams,
+        referencedAttachments,
+      };
     }
 
-    const abortController = new AbortController();
-    let assistantMessageId: Id<"messages"> | null = null;
+    startingSends.add(chatKey);
+    const [started, startError] = await tryCatch(startSend());
+    startingSends.delete(chatKey);
+    if (createdThreadId) startingSends.delete(createdThreadId);
+    if (startError || started) draftDelivered(draftId);
+    if (startError) throw startError;
+    if (!started) return;
 
-    const userMessage: CreateMessage = {
-      messageId: crypto.randomUUID(),
-      role: "user",
-      status: "complete",
-      // Past files are saved with the message now. Added files show as their names until they're
-      // uploaded and saved with it below.
-      parts: buildUserMessageParts(displayText, referencedAttachments).displayParts,
-      attachments: referencedAttachments.map((attachment) => attachment.attachmentId),
-    };
-
-    const assistantMessage: CreateMessage = {
-      messageId: crypto.randomUUID(),
-      role: "assistant",
-      status: "pending",
-      parts: [],
-      attachments: [],
-      metadata: {
-        model: { request: model, response: null },
-        finishReason: null,
-        timeToFirstTokenMs: 0,
-        usages: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
-        durations: { request: 0, reasoning: 0, text: 0 },
-        modelParams: requestModelParams,
-      },
-    };
-
-    assistantMessageId = await convexClient.mutation(api.functions.messages.addMessagesToThread, {
-      threadId,
-      messages: [userMessage, assistantMessage],
-    });
-
-    // Sending a new message is explicit intent to follow the latest response.
-    if ("window" in globalThis) {
-      setStickyToBottom(true);
-      window.dispatchEvent(new Event("chat:force-scroll-bottom"));
-    }
-
-    messageStoreActions.setController(threadId, {
-      controller: abortController,
+    const {
+      abortController,
       assistantMessageId,
-    });
+      userMessage,
+      requestModelParams,
+      referencedAttachments,
+    } = started;
+    threadId = started.threadId;
 
     const sentAttachments: SentAttachment[] = [
       ...referencedAttachments,
