@@ -676,16 +676,21 @@ export const updateThreadTitle = authenticatedMutation({
     // still the latest: a rename or a newer regeneration since then wins.
     regenerationToken: v.optional(v.string()),
   },
+  // False when a regenerated title was dropped because something newer took over.
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const user = ctx.user;
 
     const thread = await ctx.db.get("threads", args.threadId);
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== user.userId) throw new Error("Not authorized");
-    if (args.regenerationToken !== undefined && thread.titleRegeneration?.token !== args.regenerationToken) return;
+    if (args.regenerationToken !== undefined && thread.titleRegeneration?.token !== args.regenerationToken) {
+      return false;
+    }
 
     // A saved title ends any regeneration in flight, so a failing one can't roll back over it.
     await ctx.db.patch(args.threadId, { title: args.title, titleRegeneration: undefined });
+    return true;
   },
 });
 
@@ -697,12 +702,15 @@ const TITLE_REGENERATION_PLACEHOLDER = "Regenerating...";
  * back, so a failure never restores the placeholder or overwrites a title saved since.
  */
 export const beginTitleRegeneration = authenticatedMutation({
-  args: { threadId: v.id("threads") },
-  returns: v.string(),
+  // The title the caller read before preparing, so a rename saved meanwhile isn't replaced.
+  args: { threadId: v.id("threads"), expectedTitle: v.string() },
+  // Null when the title changed since the caller read it.
+  returns: v.nullable(v.string()),
   handler: async (ctx, args) => {
     const thread = await ctx.db.get("threads", args.threadId);
     if (!thread) throw new Error("Thread not found");
     if (thread.userId !== ctx.user.userId) throw new Error("Not authorized");
+    if (thread.title !== args.expectedTitle) return null;
 
     const token = crypto.randomUUID();
     await ctx.db.patch(args.threadId, {

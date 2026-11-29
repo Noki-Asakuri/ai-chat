@@ -502,13 +502,63 @@ describe("updateThreadsInBulk", () => {
   });
 });
 
+/** Starts a regeneration from the title as it is now, as the server route does after reading it. */
+async function beginRegeneration(t: ReturnType<typeof setup>, threadId: Id<"threads">): Promise<string> {
+  const thread = await t.run((ctx) => ctx.db.get(threadId));
+  if (!thread) throw new Error("Missing thread");
+  const token = await t.mutation(api.functions.threads.beginTitleRegeneration, {
+    threadId,
+    expectedTitle: thread.title,
+  });
+  if (token === null) throw new Error("The title changed");
+  return token;
+}
+
 describe("title regeneration", () => {
+  test("doesn't start over a rename saved after the caller read the title", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+
+    await t.mutation(api.functions.threads.updateThreadTitle, { threadId, title: "Manual" });
+    const token = await t.mutation(api.functions.threads.beginTitleRegeneration, {
+      threadId,
+      expectedTitle: "Library test thread",
+    });
+
+    expect(token).toBeNull();
+    expect((await t.run((ctx) => ctx.db.get(threadId)))?.title).toBe("Manual");
+  });
+
+  test("reports whether a regenerated title was saved", async () => {
+    const t = setup();
+    await insertUser(t);
+    const threadId = await insertThread(t);
+
+    const stale = await beginRegeneration(t, threadId);
+    const latest = await beginRegeneration(t, threadId);
+    expect(
+      await t.mutation(api.functions.threads.updateThreadTitle, {
+        threadId,
+        title: "Old",
+        regenerationToken: stale,
+      }),
+    ).toBe(false);
+    expect(
+      await t.mutation(api.functions.threads.updateThreadTitle, {
+        threadId,
+        title: "New",
+        regenerationToken: latest,
+      }),
+    ).toBe(true);
+  });
+
   test("a failed regeneration puts back the title from before it", async () => {
     const t = setup();
     await insertUser(t);
     const threadId = await insertThread(t);
 
-    const token = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const token = await beginRegeneration(t, threadId);
     expect((await t.run((ctx) => ctx.db.get(threadId)))?.title).toBe("Regenerating...");
 
     await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
@@ -524,10 +574,10 @@ describe("title regeneration", () => {
     const title = async () => (await t.run((ctx) => ctx.db.get(threadId)))?.title;
 
     // A starts, B overlaps and succeeds, C starts from B's title, then A and C fail in turn.
-    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
-    await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenA = await beginRegeneration(t, threadId);
+    await beginRegeneration(t, threadId);
     await t.mutation(api.functions.threads.updateThreadTitle, { threadId, title: "New" });
-    const tokenC = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenC = await beginRegeneration(t, threadId);
 
     await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenA });
     expect(await title()).toBe("Regenerating...");
@@ -542,7 +592,7 @@ describe("title regeneration", () => {
     const threadId = await insertThread(t);
     const title = async () => (await t.run((ctx) => ctx.db.get(threadId)))?.title;
 
-    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenA = await beginRegeneration(t, threadId);
     await t.mutation(api.functions.threads.updateThreadTitle, { threadId, title: "Manual" });
     await t.mutation(api.functions.threads.updateThreadTitle, {
       threadId,
@@ -551,8 +601,8 @@ describe("title regeneration", () => {
     });
     expect(await title()).toBe("Manual");
 
-    const tokenB = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
-    const tokenC = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenB = await beginRegeneration(t, threadId);
+    const tokenC = await beginRegeneration(t, threadId);
     await t.mutation(api.functions.threads.updateThreadTitle, {
       threadId,
       title: "Generated C",
@@ -571,8 +621,8 @@ describe("title regeneration", () => {
     await insertUser(t);
     const threadId = await insertThread(t);
 
-    const tokenA = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
-    const tokenB = await t.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const tokenA = await beginRegeneration(t, threadId);
+    const tokenB = await beginRegeneration(t, threadId);
     await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenA });
     await t.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token: tokenB });
 

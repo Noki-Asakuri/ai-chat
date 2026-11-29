@@ -67,10 +67,20 @@ export const threadRouter = router({
     }
 
     // Only once there is something to summarize, so a failed check leaves the old title in place.
-    const token = await convexClient.mutation(api.functions.threads.beginTitleRegeneration, { threadId });
+    const token = await convexClient.mutation(api.functions.threads.beginTitleRegeneration, {
+      threadId,
+      expectedTitle: title,
+    });
+    if (token === null) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The title changed while this was starting. Try again.",
+      });
+    }
 
+    let saved: boolean;
     try {
-      await generateThreadTitleFromPartsAndSave(convexClient, {
+      saved = await generateThreadTitleFromPartsAndSave(convexClient, {
         threadId,
         parts: firstUser.parts,
         regenerationToken: token,
@@ -78,6 +88,11 @@ export const threadRouter = router({
     } catch (error) {
       await convexClient.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
       throw error;
+    }
+
+    // A rename or a newer regeneration took over, so this result was dropped and shouldn't report success.
+    if (!saved) {
+      throw new TRPCError({ code: "CONFLICT", message: "A newer title replaced this one" });
     }
 
     return { ok: true };

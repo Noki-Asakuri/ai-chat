@@ -41,18 +41,17 @@ export async function generateThreadTitleFromPartsAndSave(
     /** From `beginTitleRegeneration`: the title saves only if this regeneration is still the latest. */
     regenerationToken?: string;
   },
-) {
+): Promise<boolean> {
   logger.debug("[Server] Updating thread title", { threadId: options.threadId });
   const titleInput = getThreadTitleInput(options.parts);
 
   // Nothing to summarize when the message is only attachments; name it after them instead.
   if (titleInput.kind === "fixed") {
-    await convexClient.mutation(api.functions.threads.updateThreadTitle, {
+    return await convexClient.mutation(api.functions.threads.updateThreadTitle, {
       threadId: options.threadId,
       title: titleInput.title,
       regenerationToken: options.regenerationToken,
     });
-    return;
   }
 
   const content = titleInput.text;
@@ -108,9 +107,17 @@ export async function generateThreadTitleFromPartsAndSave(
     ],
   });
 
-  await convexClient.mutation(api.functions.threads.updateThreadTitle, {
+  const title = text.trim();
+  // A provider can finish without text, for example when a filter blocks the reply. A regeneration throws so
+  // its caller rolls back; a new thread keeps its default title.
+  if (title.length === 0) {
+    if (options.regenerationToken !== undefined) throw new Error("The model didn't return a title");
+    return false;
+  }
+
+  return await convexClient.mutation(api.functions.threads.updateThreadTitle, {
     threadId: options.threadId,
-    title: text.trim(),
+    title,
     regenerationToken: options.regenerationToken,
   });
 }
