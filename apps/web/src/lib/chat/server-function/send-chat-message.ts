@@ -20,7 +20,7 @@ import { messageStoreActions, useMessageStore } from "@/lib/store/messages-store
 import { resolveMessageProfile } from "@/lib/profiles/chat-profile";
 import { profileLibraryQuery } from "@/lib/profiles/profile-library";
 import { threadStoreActions, useThreadStore } from "@/lib/store/thread-store";
-import type { ChatRequestBody } from "@/lib/types";
+import type { ChatRequestBody, UserAttachment } from "@/lib/types";
 import { fromUUID, toUUID, tryCatch } from "@/lib/utils";
 
 import {
@@ -40,7 +40,32 @@ import { useSyncThreadModelConfig } from "./sync-thread-model-config";
 
 // Chats with a send that is still starting: waiting for its profile, or creating its thread and
 // messages. Until its pending reply exists nothing else stops a second send in the same chat.
-const startingSends = new Set<Id<"threads"> | "new-chat">();
+const startingSends = new Set<string>();
+
+/**
+ * Gives back a draft whose send couldn't start. In the same chat it goes back into the composer,
+ * ahead of anything typed since; after moving to another chat it's offered instead, so it can't
+ * slip into a message meant for that chat.
+ */
+function putBackDraft(
+  sentFrom: { chatKey: string; path: string | undefined },
+  draft: { input: string; attachments: UserAttachment[] },
+) {
+  const stillHere =
+    globalThis.location?.pathname === sentFrom.path &&
+    (!sentFrom.chatKey.startsWith("new-chat-") ||
+      sentFrom.chatKey === `new-chat-${useThreadStore.getState().newChatKey}`);
+  const description = "Your message wasn't sent. Try again.";
+  if (stillHere) {
+    chatStoreActions.restoreDraft(draft);
+    toast.error("Couldn't load your profiles", { description });
+    return;
+  }
+  toast.error("Couldn't load your profiles", {
+    description,
+    actionProps: { children: "Put draft back", onClick: () => chatStoreActions.restoreDraft(draft) },
+  });
+}
 
 type CreateMessage = (typeof api.functions.messages.addMessagesToThread)["_args"]["messages"][number];
 
@@ -65,8 +90,14 @@ export function useSendChatMessage() {
   async function sendChatRequest() {
     let threadId: Id<"threads"> | null = fromUUID<Id<"threads">>(params?.threadId) ?? null;
 
-    const { input: composerInput, attachments: composerAttachments } = useChatStore.getState();
-    const { text: composerText, profileId, profileLabel, attachmentIds } = parseComposerInput(composerInput);
+    const { input: composerInput, attachments } = useChatStore.getState();
+    const {
+      text: input,
+      displayText,
+      profileId,
+      profileLabel,
+      attachmentIds: pastAttachmentIds,
+    } = parseComposerInput(composerInput);
     const messageState = useMessageStore.getState();
 
     const messagesHistory = messageState.messageIds
@@ -76,16 +107,16 @@ export function useSendChatMessage() {
     const lastMessage = messagesHistory[messagesHistory.length - 1];
 
     if (lastMessage?.status === "pending" || lastMessage?.status === "streaming") return;
-    const chatKey = threadId ?? "new-chat";
+    // Each new chat (a fresh one after every "New chat") has its own key, as does each thread.
+    const chatKey = threadId ?? `new-chat-${useThreadStore.getState().newChatKey}`;
     if (startingSends.has(chatKey)) return;
 
     // Naming a profile is a hand pick even when it's the one already shown, so a later default
-    // can't replace it, and a thread saves it.
+    // can't replace it, and a thread saves it (the server skips a write that changes nothing).
     if (profileId) {
-      const alreadySaved = profileId === modelParams.profile && configStoreApi.getState().profileSaved;
       configStore.chooseProfile(profileId);
       if (threadId) {
-        if (!alreadySaved) void syncThreadModelConfig({ threadId, modelParams: { profile: profileId } });
+        void syncThreadModelConfig({ threadId, modelParams: { profile: profileId } });
       } else {
         // A new chat keeps the pick with its unsent draft, as the picker does.
         threadStoreActions.rememberNewChatProfile(profileId);
@@ -93,9 +124,9 @@ export function useSendChatMessage() {
     }
 
     // A message can be just attachments, with no text.
-    const hasAttachments = composerAttachments.length > 0 || attachmentIds.length > 0;
+    const hasAttachments = attachments.length > 0 || pastAttachmentIds.length > 0;
 
-    if (!composerText && !hasAttachments) {
+    if (!input && !hasAttachments) {
       if (!profileId) return;
 
       chatStoreActions.setInput("");
@@ -103,15 +134,18 @@ export function useSendChatMessage() {
       return;
     }
 
+    // The draft is taken as it is now and cleared at once: the composer is shared by every chat, so
+    // nothing typed later (maybe in another chat, for another model) can be swept into this send.
+    const sentFrom = { chatKey, path: globalThis.location?.pathname };
+    chatStoreActions.resetInput();
+
     // Everything up to the pending reply, which then blocks another send in this chat by itself.
     let createdThreadId: Id<"threads"> | null = null;
     async function startSend() {
       // The group is read once, here, so a new thread and its profile can't come from different
       // groups if the sidebar switches while the steps below wait. A thread uses its own group.
       const newChatGroupId = useThreadStore.getState().activeGroupId;
-      // The draft stays in the composer until the profile is known, so a failed or stalled lookup
-      // loses nothing.
-      const [resolvedProfile, profileError] = await tryCatch(
+      const [profile, profileError] = await tryCatch(
         (async () => {
           const threadMeta = threadId
             ? await queryClient.query(convexQuery(api.functions.threads.getThreadPageMeta, { threadId }))
@@ -130,17 +164,9 @@ export function useSendChatMessage() {
       if (profileError) {
         // Sending now could save this chat with no profile, even though its group has one.
         console.error("[Chat] Failed to load the chat's profile before sending", profileError);
-        toast.error("Couldn't load your profiles", { description: "Your message wasn't sent. Try again." });
+        putBackDraft(sentFrom, { input: composerInput, attachments });
         return null;
       }
-      // Sent as the composer is now, so anything typed or attached while the profile loaded goes
-      // with it instead of staying behind to be sent again.
-      const { input: draftInput, attachments } = useChatStore.getState();
-      const draft = parseComposerInput(draftInput);
-      if (!draft.text && attachments.length === 0 && draft.attachmentIds.length === 0) return null;
-      chatStoreActions.resetInput();
-      const { displayText, attachmentIds: pastAttachmentIds } = draft;
-      const profile = draft.profileId ?? resolvedProfile;
 
       if (!threadId) threadStoreActions.forgetNewChatProfile();
 
@@ -219,8 +245,6 @@ export function useSendChatMessage() {
         assistantMessageId,
         userMessage,
         requestModelParams,
-        displayText,
-        attachments,
         referencedAttachments,
       };
     }
@@ -237,8 +261,6 @@ export function useSendChatMessage() {
       assistantMessageId,
       userMessage,
       requestModelParams,
-      displayText,
-      attachments,
       referencedAttachments,
     } = started;
     threadId = started.threadId;

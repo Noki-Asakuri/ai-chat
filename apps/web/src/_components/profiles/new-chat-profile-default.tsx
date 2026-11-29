@@ -28,7 +28,8 @@ function ChatProfileDefault({ groupId }: { groupId: Id<"groups"> | null }) {
     // so a send in the new group looks up that group's default instead of using the old pick.
     if (seenGroup.current !== groupId) {
       seenGroup.current = groupId;
-      store.setState({ profileChosen: false });
+      // The pick (and any unsaved claim to it) goes; the thread follows its new group's default.
+      store.setState({ profileChosen: false, profileSaved: false });
     }
     if (defaultProfileId !== undefined) store.getState().applyDefaultProfile(defaultProfileId);
   }, [store, defaultProfileId, groupId]);
