@@ -70,7 +70,7 @@ export async function generateThreadTitleFromPartsAndSave(
   const { requestedId, data: model } = resolvedModel;
   const effort = resolveReasoning(model, config.effort);
 
-  const { text } = await generateText({
+  const { text, finishReason } = await generateText({
     reasoning:
       model.provider === "kimi" ||
       model.provider === "zai" ||
@@ -108,9 +108,10 @@ export async function generateThreadTitleFromPartsAndSave(
   });
 
   const title = text.trim();
-  // A provider can finish without text, for example when a filter blocks the reply. A regeneration throws so
-  // its caller rolls back; a new thread keeps its default title.
-  if (title.length === 0) {
+  // No usable title: the reply is empty, or a filter blocked it. OpenAI returns its refusal as text with a
+  // `content-filter` finish, and that sentence isn't a title. A regeneration throws so its caller rolls back;
+  // a new thread keeps its default title.
+  if (title.length === 0 || finishReason === "content-filter") {
     if (options.regenerationToken !== undefined) throw new Error("The model didn't return a title");
     return false;
   }

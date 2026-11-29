@@ -290,11 +290,14 @@ export function ThreadLibrary() {
     },
     regenerateTitle: (thread) => {
       const promise = regenerateThreadTitle({ threadId: thread._id });
-      void toast.promise(promise, {
-        loading: "Writing a new title…",
-        success: "Title updated",
-        error: (error) => (error instanceof Error ? error.message : "Couldn't regenerate the title"),
-      });
+      // The toast shows the outcome, but the promise it returns rejects again on failure, so handle that too.
+      void tryCatch(
+        toast.promise(promise, {
+          loading: "Writing a new title…",
+          success: "Title updated",
+          error: (error) => (error instanceof Error ? error.message : "Couldn't regenerate the title"),
+        }),
+      );
     },
   };
 
