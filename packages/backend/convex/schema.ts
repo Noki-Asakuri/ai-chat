@@ -400,6 +400,23 @@ export default defineSchema(
       branchedFrom: v.optional(v.id("threads")),
       statisticsRecorded: v.optional(v.boolean()),
       messageGraphVersion: v.optional(v.number()),
+      // Maintained by the messages trigger in `triggers.ts`; missing until backfilled.
+      messageCount: v.optional(v.number()),
+      // Files across the thread's messages, kept current like `messageCount`.
+      attachmentCount: v.optional(v.number()),
+      // Set while a title is being regenerated: the title to put back if it fails, and which request may.
+      titleRegeneration: v.optional(v.object({ token: v.string(), previousTitle: v.string() })),
+      // Set while the backfill is counting this thread: where to resume, and totals for the messages counted
+      // so far, through the message created at `countedThrough`. The trigger corrects the totals when a
+      // message already counted changes.
+      messageCountBackfill: v.optional(
+        v.object({
+          cursor: v.string(),
+          countedThrough: v.number(),
+          messages: v.number(),
+          attachments: v.number(),
+        }),
+      ),
 
       latestModel: v.string(),
       latestModelParams: AISDKModelParams,
@@ -474,6 +491,7 @@ export default defineSchema(
       updatedAt: v.number(),
     })
       .index("by_threadId", ["threadId"])
+      .index("by_ownerUserId", ["ownerUserId"])
       .index("by_shareId", ["shareId"]),
 
     attachments: defineTable({

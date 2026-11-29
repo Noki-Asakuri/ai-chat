@@ -54,11 +54,6 @@ export const threadRouter = router({
       throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
     }
 
-    await convexClient.mutation(api.functions.threads.updateThreadTitle, {
-      threadId: threadId,
-      title: "Regenerating...",
-    });
-
     const messages = await convexClient.query(api.functions.messages.getAllMessagesWithoutAttachments, {
       threadId,
     });
@@ -72,7 +67,34 @@ export const threadRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: "No user message found" });
     }
 
-    await generateThreadTitleFromPartsAndSave(convexClient, { threadId, parts: firstUser.parts });
+    // Only once there is something to summarize, so a failed check leaves the old title in place.
+    const token = await convexClient.mutation(api.functions.threads.beginTitleRegeneration, {
+      threadId,
+      expectedTitle: title,
+    });
+    if (token === null) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The title changed while this was starting. Try again.",
+      });
+    }
+
+    let saved: boolean;
+    try {
+      saved = await generateThreadTitleFromPartsAndSave(convexClient, {
+        threadId,
+        parts: firstUser.parts,
+        regenerationToken: token,
+      });
+    } catch (error) {
+      await convexClient.mutation(api.functions.threads.rollbackTitleRegeneration, { threadId, token });
+      throw error;
+    }
+
+    // A rename or a newer regeneration took over, so this result was dropped and shouldn't report success.
+    if (!saved) {
+      throw new TRPCError({ code: "CONFLICT", message: "A newer title replaced this one" });
+    }
 
     return { ok: true };
   }),

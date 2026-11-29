@@ -1,8 +1,10 @@
 /* oxlint-disable no-await-in-loop -- Migration writes are intentionally sequenced within each batch. */
 import { Migrations } from "@convex-dev/migrations";
+import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
 import type { DataModel, Doc } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 
 import { DEFAULT_THREAD_MODEL, mergeUserPreferences } from "./functions/users";
 import { backfillModelTokens, isHistoricalBranchCopy, recordStatisticsMessage, recordStatisticsThread } from "./functions/statistics";
@@ -496,4 +498,70 @@ export const runBackfillMessageGraphs = migrations.runner([
   internal.migrations.repairMessageGraphActiveAssistants,
   internal.migrations.certifyMessageGraphs,
   internal.migrations.markMigratedMessageGraphs,
+]);
+
+const MESSAGE_COUNT_PAGE_SIZE = 256;
+// Well under the 16 MiB a transaction may read, since messages can be large.
+const MESSAGE_COUNT_PAGE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Stores a thread's message and attachment counts; the messages trigger in `triggers.ts` keeps them current
+ * after that. A long thread can hold more messages than one transaction may read, so the messages are counted
+ * a page at a time, each page in its own scheduled transaction.
+ */
+export async function backfillThreadMessageCount(ctx: MutationCtx, thread: Doc<"threads">): Promise<void> {
+  if (thread.messageCount !== undefined && thread.attachmentCount !== undefined) return;
+  await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, { threadId: thread._id });
+}
+
+// The running totals live on the thread, not in the job's arguments, so the trigger can correct them when a
+// message that was already counted is deleted or edited before the count finishes. Messages added meanwhile
+// sort after the saved cursor, so a later page counts them.
+export const countThreadMessagesPage = internalMutation({
+  args: { threadId: v.id("threads") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const thread = await ctx.db.get("threads", args.threadId);
+    if (!thread) return null;
+    if (thread.messageCount !== undefined && thread.attachmentCount !== undefined) return null;
+
+    const progress = thread.messageCountBackfill;
+    const page = await ctx.db
+      .query("messages")
+      .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+      .paginate({
+        cursor: progress?.cursor ?? null,
+        numItems: MESSAGE_COUNT_PAGE_SIZE,
+        maximumBytesRead: MESSAGE_COUNT_PAGE_BYTES,
+      });
+
+    const messages = (progress?.messages ?? 0) + page.page.length;
+    const attachments =
+      (progress?.attachments ?? 0) + page.page.reduce((total, message) => total + message.attachments.length, 0);
+
+    if (page.isDone) {
+      await ctx.db.patch("threads", args.threadId, {
+        messageCount: messages,
+        attachmentCount: attachments,
+        messageCountBackfill: undefined,
+      });
+      return null;
+    }
+
+    const countedThrough = page.page.at(-1)?._creationTime ?? progress?.countedThrough ?? -1;
+    await ctx.db.patch("threads", args.threadId, {
+      messageCountBackfill: { cursor: page.continueCursor, countedThrough, messages, attachments },
+    });
+    await ctx.scheduler.runAfter(0, internal.migrations.countThreadMessagesPage, { threadId: args.threadId });
+    return null;
+  },
+});
+
+export const backfillThreadMessageCounts = migrations.define({
+  table: "threads",
+  migrateOne: backfillThreadMessageCount,
+});
+
+export const runBackfillThreadMessageCounts = migrations.runner([
+  internal.migrations.backfillThreadMessageCounts,
 ]);

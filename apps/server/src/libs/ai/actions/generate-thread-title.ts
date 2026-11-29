@@ -35,18 +35,23 @@ export async function generateNewThreadTitleAndSave(
 
 export async function generateThreadTitleFromPartsAndSave(
   convexClient: ConvexHttpClient,
-  options: { threadId: Id<"threads">; parts: Parameters<typeof getThreadTitleInput>[0] },
-) {
+  options: {
+    threadId: Id<"threads">;
+    parts: Parameters<typeof getThreadTitleInput>[0];
+    /** From `beginTitleRegeneration`: the title saves only if this regeneration is still the latest. */
+    regenerationToken?: string;
+  },
+): Promise<boolean> {
   logger.debug("[Server] Updating thread title", { threadId: options.threadId });
   const titleInput = getThreadTitleInput(options.parts);
 
   // Nothing to summarize when the message is only attachments; name it after them instead.
   if (titleInput.kind === "fixed") {
-    await convexClient.mutation(api.functions.threads.updateThreadTitle, {
+    return await convexClient.mutation(api.functions.threads.updateThreadTitle, {
       threadId: options.threadId,
       title: titleInput.title,
+      regenerationToken: options.regenerationToken,
     });
-    return;
   }
 
   const content = titleInput.text;
@@ -65,7 +70,7 @@ export async function generateThreadTitleFromPartsAndSave(
   const { requestedId, data: model } = resolvedModel;
   const effort = resolveReasoning(model, config.effort);
 
-  const { text } = await generateText({
+  const { text, finishReason } = await generateText({
     reasoning:
       model.provider === "kimi" ||
       model.provider === "zai" ||
@@ -102,8 +107,18 @@ export async function generateThreadTitleFromPartsAndSave(
     ],
   });
 
-  await convexClient.mutation(api.functions.threads.updateThreadTitle, {
+  const title = text.trim();
+  // No usable title: the reply is empty, or a filter blocked it. OpenAI returns its refusal as text with a
+  // `content-filter` finish, and that sentence isn't a title. A regeneration throws so its caller rolls back;
+  // a new thread keeps its default title.
+  if (title.length === 0 || finishReason === "content-filter") {
+    if (options.regenerationToken !== undefined) throw new Error("The model didn't return a title");
+    return false;
+  }
+
+  return await convexClient.mutation(api.functions.threads.updateThreadTitle, {
     threadId: options.threadId,
-    title: text.trim(),
+    title,
+    regenerationToken: options.regenerationToken,
   });
 }
