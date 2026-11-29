@@ -15,7 +15,14 @@ import { parseComposerInput, resolveComposerAttachments } from "@/lib/chat/compo
 import { tryGetModelData } from "@/lib/chat/models";
 import { emitStreamFeedback } from "@/lib/chat/stream-feedback";
 import { setStickyToBottom } from "@/lib/chat/scroll-stickiness";
-import { offerDraftBack, restoreIntoComposer, type UnsentDraft, useComposerUnsentDrafts } from "@/lib/chat/unsent-drafts";
+import {
+  draftDelivered,
+  keepUnsentDraft,
+  offerDraftBack,
+  restoreIntoComposer,
+  type UnsentDraft,
+  useComposerUnsentDrafts,
+} from "@/lib/chat/unsent-drafts";
 import { chatStoreActions, useChatStore } from "@/lib/store/chat-store";
 import { messageStoreActions, useMessageStore } from "@/lib/store/messages-store";
 import { resolveMessageProfile } from "@/lib/profiles/chat-profile";
@@ -70,11 +77,12 @@ function isStillIn(sentFrom: SentFrom): boolean {
  * composer. After moving to another chat it's offered from a toast instead, so it can't slip into
  * a message meant for that chat.
  */
-function putBackDraft(sentFrom: SentFrom, draft: UnsentDraft) {
+function putBackDraft(sentFrom: SentFrom, draft: UnsentDraft, draftId: string) {
   if (!isStillIn(sentFrom)) {
-    offerDraftBack(draft);
+    offerDraftBack(draft, draftId, "Couldn't load your profiles.");
     return;
   }
+  draftDelivered(draftId);
   restoreIntoComposer(draft);
   toast.error("Couldn't load your profiles", { description: "Your message wasn't sent. Try again." });
 }
@@ -152,6 +160,8 @@ export function useSendChatMessage() {
     // nothing typed later (maybe in another chat, for another model) can be swept into this send.
     const sentFrom = getSentFrom(chatKey);
     chatStoreActions.resetInput();
+    // Its text is kept until the message is in its thread, so a reload meanwhile can't lose it.
+    const draftId = keepUnsentDraft(composerInput);
 
     // Everything up to the pending reply, which then blocks another send in this chat by itself.
     let createdThreadId: Id<"threads"> | null = null;
@@ -178,7 +188,7 @@ export function useSendChatMessage() {
       if (profileError) {
         // Sending now could save this chat with no profile, even though its group has one.
         console.error("[Chat] Failed to load the chat's profile before sending", profileError);
-        putBackDraft(sentFrom, { input: composerInput, attachments });
+        putBackDraft(sentFrom, { input: composerInput, attachments }, draftId);
         return null;
       }
 
@@ -270,6 +280,7 @@ export function useSendChatMessage() {
     const [started, startError] = await tryCatch(startSend());
     startingSends.delete(chatKey);
     if (createdThreadId) startingSends.delete(createdThreadId);
+    if (startError || started) draftDelivered(draftId);
     if (startError) throw startError;
     if (!started) return;
 

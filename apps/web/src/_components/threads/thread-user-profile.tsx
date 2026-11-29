@@ -22,6 +22,7 @@ import {
 } from "@/lib/authkit/user";
 import { convexQuery } from "@convex-dev/react-query";
 import { useUserAvatar } from "@/lib/authkit/use-user-avatar";
+import { forgetUnsentDrafts } from "@/lib/chat/unsent-drafts";
 import { getNavigationViewTransition } from "@/lib/navigation/view-transitions";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +42,11 @@ export function ThreadUserProfile({ user, returnThreadId }: ThreadUserProfilePro
         error: { title: "Couldn't sign out", description: "Please try again." },
       }),
     retry: false,
-    onSuccess: ({ url }) => window.location.assign(url),
+    onSuccess: ({ url }) => {
+      // Unsent drafts are kept in this tab through a reload; the next account mustn't see them.
+      forgetUnsentDrafts();
+      window.location.assign(url);
+    },
   });
   const isSigningOut = logoutMutation.isPending || logoutMutation.isSuccess;
 

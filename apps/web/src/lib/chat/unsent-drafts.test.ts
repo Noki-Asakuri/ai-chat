@@ -23,21 +23,29 @@ await mock.module("@/components/ui/toast", () => ({
   },
 }));
 
-const { offerDraftBack, useComposerUnsentDrafts } = await import("./unsent-drafts");
+const { draftDelivered, forgetUnsentDrafts, keepUnsentDraft, offerDraftBack, useComposerUnsentDrafts } =
+  await import("./unsent-drafts");
 const { chatStoreActions, useChatStore } = await import("@/lib/store/chat-store");
 const { renderHook } = await import("@testing-library/react");
 
 const image: UserAttachment = { id: "u1", file: new File(["x"], "a.png"), type: "image" };
+const anyModel = { getState: () => ({ model: "any" }) };
+const saved = () => JSON.parse(sessionStorage.getItem("unsent-drafts") ?? "[]");
+// The composer offers saved drafts once the page's effects have run.
+const afterEffects = () => new Promise((resolve) => setTimeout(resolve, 0));
+// A reload: this tab's storage is kept, everything held in memory is gone.
+let reloads = 0;
+const reload = async (): Promise<typeof import("./unsent-drafts")> => import(`./unsent-drafts.ts?reload=${++reloads}`);
 
 afterEach(() => {
   shown.length = 0;
   closed.length = 0;
-  localStorage.removeItem("unsent-drafts");
+  forgetUnsentDrafts();
   chatStoreActions.resetInput();
 });
 
-describe("offerDraftBack", () => {
-  test("puts the draft back once and closes its toast", () => {
+describe("unsent drafts", () => {
+  test("the toast puts the draft back once and closes", () => {
     offerDraftBack({ input: "hello", attachments: [] }, "d1");
     const action = shown[0]?.actionProps?.onClick;
 
@@ -46,24 +54,40 @@ describe("offerDraftBack", () => {
 
     expect(useChatStore.getState().input).toBe("hello");
     expect(closed).toEqual(["d1"]);
-    expect(localStorage.getItem("unsent-drafts")).toBeNull();
+    expect(saved()).toEqual([]);
   });
 
-  test("keeps the text through a reload and offers it again when a composer opens", () => {
-    offerDraftBack({ input: "keep me", attachments: [] }, "d2");
-    expect(JSON.parse(localStorage.getItem("unsent-drafts") ?? "[]")).toEqual([{ id: "d2", input: "keep me" }]);
+  test("a draft is kept from Enter, so a reload before it's sent offers it back", async () => {
+    const id = keepUnsentDraft("keep me");
+    expect(saved()).toEqual([{ id, input: "keep me" }]);
 
-    // A reload: the toast and its in-memory copy are gone, the saved text isn't.
-    shown[0]?.onClose?.();
-    localStorage.setItem("unsent-drafts", JSON.stringify([{ id: "d2", input: "keep me" }]));
-    shown.length = 0;
+    // Still sending on this page: opening another chat doesn't offer it.
+    renderHook(() => useComposerUnsentDrafts(anyModel));
+    await afterEffects();
+    expect(shown).toEqual([]);
 
-    const settings = { getState: () => ({ model: "any" }) };
-    renderHook(() => useComposerUnsentDrafts(settings));
+    const reloaded = await reload();
+    renderHook(() => reloaded.useComposerUnsentDrafts(anyModel));
+    await afterEffects();
 
-    expect(shown.map((options) => options.id)).toEqual(["d2"]);
+    expect(shown.map((options) => options.id)).toEqual([id]);
     shown[0]?.actionProps?.onClick?.();
     expect(useChatStore.getState().input).toBe("keep me");
+  });
+
+  test("once the message is in its thread, its saved copy goes", () => {
+    const id = keepUnsentDraft("sent");
+    draftDelivered(id);
+    expect(saved()).toEqual([]);
+  });
+
+  test("signing out drops every saved draft", () => {
+    keepUnsentDraft("private");
+    offerDraftBack({ input: "also private", attachments: [] }, "d2");
+
+    forgetUnsentDrafts();
+
+    expect(saved()).toEqual([]);
   });
 
   test("put back off a chat, files are checked against the model once a chat opens", () => {
