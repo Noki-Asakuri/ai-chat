@@ -52,7 +52,7 @@ export type ConfigStore = ConfigStoreData & {
   /** A profile picked by hand, which sticks until the chat starts over. */
   chooseProfile: (profile: Id<"profiles"> | null) => void;
   /** A group default, applied only while nothing was picked by hand. */
-  applyDefaultProfile: (profile: Id<"profiles"> | null, options?: { force?: boolean }) => void;
+  applyDefaultProfile: (profile: Id<"profiles"> | null) => void;
 
   setHiddenModels: (hiddenModels: string[]) => void;
   setFavoriteModels: (favoriteModels: string[]) => void;
@@ -77,9 +77,9 @@ export function createConfigStore(initialState: ConfigServerState) {
         profileSaved: true,
         modelParams: { ...state.modelParams, profile },
       })),
-    applyDefaultProfile: (profile, options) =>
+    applyDefaultProfile: (profile) =>
       set((state) => {
-        if (state.profileChosen && !options?.force) return state;
+        if (state.profileChosen) return state;
         return { profileChosen: false, modelParams: { ...state.modelParams, profile } };
       }),
 

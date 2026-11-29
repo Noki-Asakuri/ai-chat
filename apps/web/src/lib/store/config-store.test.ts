@@ -18,7 +18,7 @@ describe("config store profile", () => {
     expect(store.getState().modelParams).toEqual({ effort: "high", webSearch: true, profile: writer });
   });
 
-  test("a group default fills an untouched chat but not one picked by hand, unless forced", () => {
+  test("a group default fills an untouched chat but not one picked by hand", () => {
     const store = createConfigStore({});
 
     store.getState().applyDefaultProfile(coder);
@@ -27,10 +27,7 @@ describe("config store profile", () => {
     store.getState().chooseProfile(null);
     store.getState().applyDefaultProfile(writer);
     expect(store.getState().modelParams.profile).toBeNull();
-
-    store.getState().applyDefaultProfile(writer, { force: true });
-    expect(store.getState().modelParams.profile).toBe(writer);
-    expect(store.getState().profileChosen).toBe(false);
+    expect(store.getState().profileChosen).toBe(true);
   });
 
   test("a group default filled in here, or one still loading, isn't the thread's own profile", () => {

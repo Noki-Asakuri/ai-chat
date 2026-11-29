@@ -317,18 +317,20 @@ describe("thread model settings", () => {
       latestModelParams: { ...params, profile: reviewer },
     });
 
-    for (const threadId of [followsDefault, saved]) {
-      await t.mutation(api.functions.threads.updateThreadModelConfig, {
-        threadId,
-        latestModel: "b/model",
-        latestModelParams: { ...params, effort: "high" },
-      });
-    }
+    await Promise.all(
+      [followsDefault, saved].map((threadId) =>
+        t.mutation(api.functions.threads.updateThreadModelConfig, {
+          threadId,
+          latestModel: "b/model",
+          latestModelParams: { ...params, effort: "high" },
+        }),
+      ),
+    );
     // As a list of entries: an undefined value returned from t.run comes back as null.
     const profileOf = (threadId: Id<"threads">) =>
       t.run(async (ctx) => {
-        const saved = (await ctx.db.get(threadId))?.latestModelParams;
-        return saved && "profile" in saved ? [saved.profile ?? null] : [];
+        const stored = (await ctx.db.get(threadId))?.latestModelParams;
+        return stored && "profile" in stored ? [stored.profile ?? null] : [];
       });
     expect(await profileOf(followsDefault)).toEqual([]);
     expect(await profileOf(saved)).toEqual([reviewer]);
