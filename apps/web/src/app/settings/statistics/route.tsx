@@ -53,7 +53,9 @@ const metrics = ["tokens", "messages"] as const satisfies ReadonlyArray<Metric>;
 const shortMonth = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
 
 function StatisticsContent() {
-  const { year = new Date().getUTCFullYear() } = Route.useSearch();
+  // Read once, not on every render, so the page doesn't change year under the user mid-session.
+  const [currentYear] = useState(() => new Date().getUTCFullYear());
+  const { year = currentYear } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(
     convexQuery(api.functions.statistics.getStatistics, {
