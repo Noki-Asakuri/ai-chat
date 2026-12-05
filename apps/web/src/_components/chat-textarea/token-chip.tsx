@@ -90,7 +90,7 @@ export function UploadChipContent({ label, upload }: { label: string; upload: Us
   return (
     <>
       {upload.type === "image" ? (
-        <LocalImagePreview file={upload.file} />
+        <LocalImagePreview file={upload.file} className={chipGlyphClassName} />
       ) : (
         <FileTextIcon aria-hidden="true" className={cn("shrink-0", chipIconClassName)} />
       )}
@@ -121,7 +121,8 @@ function acquirePreviewUrl(file: File): SharedPreview {
   };
 }
 
-function LocalImagePreview({ file }: { file: File }) {
+/** An image previewed from a local file, before (or while) it's uploaded. */
+export function LocalImagePreview({ file, className }: { file: File; className?: string }) {
   const attachPreview = useCallback(
     (image: HTMLImageElement) => {
       const preview = acquirePreviewUrl(file);
@@ -131,5 +132,5 @@ function LocalImagePreview({ file }: { file: File }) {
     [file],
   );
 
-  return <img ref={attachPreview} alt="" className={cn("shrink-0 object-cover", chipGlyphClassName)} />;
+  return <img ref={attachPreview} alt="" className={cn("shrink-0 object-cover", className)} />;
 }

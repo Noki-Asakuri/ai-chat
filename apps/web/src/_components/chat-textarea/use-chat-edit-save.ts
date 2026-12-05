@@ -8,6 +8,7 @@ import { parseComposerInput, resolveComposerAttachments } from "@/lib/chat/compo
 import { tryGetModelData } from "@/lib/chat/models";
 import { useRetryTurn } from "@/lib/chat/server-function/retry-turn";
 import { getEditSentAttachments } from "@/lib/chat/edit-attachments";
+import { forgetSendingUploads } from "@/lib/chat/sending-uploads";
 import { buildUserMessageParts, uploadUserAttachment } from "@/lib/chat/shared";
 import { chatStoreActions, useChatStore } from "@/lib/store/chat-store";
 import { useMessageStore } from "@/lib/store/messages-store";
@@ -26,6 +27,9 @@ export function useChatEditSave() {
     const threadId = useMessageStore.getState().currentThreadId;
 
     if (!editMessage || !sessionId || !threadId) return;
+    // Read now, while the edited message's thread is the one loaded: the user may switch chats
+    // before the edit is saved.
+    const editedMessageId = useMessageStore.getState().messagesById[editMessage._id]?.messageId;
 
     const { displayText, attachmentIds: referencedIds } = parseComposerInput(editMessage.input);
 
@@ -50,7 +54,11 @@ export function useChatEditSave() {
         userMessageId: editMessage._id,
         modelId: editMessage.model,
         modelParams: editMessage.modelParams,
-        onPrepared: () => chatStoreActions.setEditMessage(null),
+        onPrepared: () => {
+          chatStoreActions.setEditMessage(null);
+          // The edit decides the message's files now, so a tile of one that failed to upload goes.
+          if (editedMessageId) forgetSendingUploads(editedMessageId);
+        },
 
         userMessage: {
           messageId: editMessage._id,

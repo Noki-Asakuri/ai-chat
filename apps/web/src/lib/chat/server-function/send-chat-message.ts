@@ -257,7 +257,7 @@ export function useSendChatMessage() {
         },
       };
 
-      const releaseUploads = holdSendingUploads(attachments);
+      const heldUploads = holdSendingUploads(userMessage.messageId, attachments);
       let assistantMessageId: Id<"messages">;
       try {
         assistantMessageId = await convexClient.mutation(api.functions.messages.addMessagesToThread, {
@@ -265,7 +265,7 @@ export function useSendChatMessage() {
           messages: [userMessage, assistantMessage],
         });
       } catch (error) {
-        releaseUploads();
+        heldUploads.release();
         throw error;
       }
 
@@ -287,7 +287,7 @@ export function useSendChatMessage() {
         userMessage,
         requestModelParams,
         referencedAttachments,
-        releaseUploads,
+        heldUploads,
       };
     }
 
@@ -305,7 +305,7 @@ export function useSendChatMessage() {
       userMessage,
       requestModelParams,
       referencedAttachments,
-      releaseUploads,
+      heldUploads,
     } = started;
     threadId = started.threadId;
 
@@ -314,7 +314,7 @@ export function useSendChatMessage() {
       displayText,
       referencedAttachments,
       uploads: attachments,
-      upload: (uploads) => uploadUserAttachment(uploads, sentThreadId),
+      upload: (uploads) => uploadUserAttachment(uploads, sentThreadId, heldUploads.setProgress),
       save: async ({ parts, attachmentIds }) => {
         await convexClient.mutation(api.functions.messages.addAttachmentsToMessage, {
           messageId: userMessage.messageId,
@@ -322,7 +322,7 @@ export function useSendChatMessage() {
           attachmentIds,
         });
       },
-      release: releaseUploads,
+      hold: heldUploads,
     });
 
     const messages = convertToUIChatMessages(messagesHistory);
