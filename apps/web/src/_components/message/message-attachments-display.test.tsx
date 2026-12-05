@@ -106,6 +106,33 @@ describe("MessageAttachmentsDisplay", () => {
     }
   });
 
+  test("shows only the file that failed as failed, and the others as not sent", () => {
+    const png = new File(["png"], "cat.png", { type: "image/png" });
+    const hold = holdSendingUploads("m8", [
+      { id: "u8", file: pdf, type: "pdf" },
+      { id: "u9", file: png, type: "image" },
+    ]);
+    const { container, unmount } = render(<Display messageId="m8" attachments={[]} />);
+    try {
+      act(() => {
+        hold.markFailed(["u8"]);
+        hold.markCancelled();
+      });
+
+      const [failed, notSent] = tiles(container);
+      expect(failed?.dataset.status).toBe("failed");
+      expect(failed?.querySelector("output")?.textContent).toBe("Upload failed");
+      expect(notSent?.dataset.status).toBe("cancelled");
+      expect(notSent?.querySelector("output")?.textContent).toBe("Not sent");
+      expect(notSent?.title).toBe("cat.png wasn't sent");
+      expect(notSent?.className).not.toContain("border-destructive");
+      expect(notSent?.querySelector('[role="progressbar"]')).toBeNull();
+    } finally {
+      unmount();
+      hold.release();
+    }
+  });
+
   test("keeps a sent file's tile until the message shows the saved file", () => {
     const hold = holdSendingUploads("m3", [{ id: "u3", file: pdf, type: "pdf" }]);
     const { container, rerender, unmount } = render(<Display messageId="m3" attachments={[]} />);

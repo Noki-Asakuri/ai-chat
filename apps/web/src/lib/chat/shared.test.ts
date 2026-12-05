@@ -8,7 +8,9 @@ import { linkAttachmentNames, parseComposerInput } from "./composer-tokens";
 import {
   buildUserMessageParts,
   convertToUIChatMessages,
+  AttachmentUploadError,
   describeAttachments,
+  getUploadFailureMessage,
   linkSentUploads,
   type SentAttachment,
 } from "./shared";
@@ -277,20 +279,24 @@ describe("linkSentUploads", () => {
     hold = undefined;
   });
 
-  function setUp(upload: () => Promise<SentAttachment[]>, failSaves = 0) {
+  function setUp(upload: () => Promise<SentAttachment[]>, failSaves = 0, uploads = tray) {
     const saves: Array<{ parts: unknown; attachmentIds: unknown }> = [];
+    const discarded: unknown[] = [];
     const options = {
       displayText: text,
       referencedAttachments: [],
-      uploads: tray,
+      uploads,
       upload,
       save: async (update: { parts: unknown; attachmentIds: unknown }) => {
         saves.push(update);
         if (saves.length <= failSaves) throw new Error("save failed");
       },
-      hold: (hold = holdSendingUploads("m1", tray)),
+      discard: async (attachmentIds: unknown[]) => {
+        discarded.push(...attachmentIds);
+      },
+      hold: (hold = holdSendingUploads("m1", uploads)),
     };
-    return { saves, options };
+    return { saves, discarded, options };
   }
 
   test("saves the chips linked to the uploaded files, then marks the local files as sent", async () => {
@@ -322,8 +328,8 @@ describe("linkSentUploads", () => {
     expect(getSendingUpload("u1")?.status).toBe("failed");
   });
 
-  test("names the files' chips when saving the linked chips fails", async () => {
-    const { saves, options } = setUp(async () => [uploaded], 1);
+  test("names the files' chips and deletes the uploaded files when saving the linked chips fails", async () => {
+    const { saves, discarded, options } = setUp(async () => [uploaded], 1);
 
     expect(await rejectionOf(linkSentUploads(options))).toEqual(new Error("save failed"));
     expect(saves).toHaveLength(2);
@@ -331,6 +337,60 @@ describe("linkSentUploads", () => {
       parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }],
       attachmentIds: [],
     });
+    expect(discarded).toEqual(["att1"]);
     expect(getSendingUpload("u1")?.status).toBe("failed");
+  });
+
+  test("marks only the files that failed as failed, and the others as not sent", async () => {
+    const pdf: UserAttachment = { id: "u2", file: new File(["%PDF"], "b.pdf"), type: "pdf" };
+    const [png] = tray;
+    if (!png) throw new Error("Expected a file in the tray");
+    const { discarded, options } = setUp(() => Promise.reject(new AttachmentUploadError([pdf])), 0, [
+      png,
+      pdf,
+    ]);
+
+    expect(await rejectionOf(linkSentUploads(options))).toBeInstanceOf(AttachmentUploadError);
+    expect(getSendingUpload("u1")?.status).toBe("cancelled");
+    expect(getSendingUpload("u2")?.status).toBe("failed");
+    // The upload deletes what it saved itself; nothing was uploaded here to delete.
+    expect(discarded).toEqual([]);
+  });
+
+  test("marks the files as not sent, not failed, when the send is stopped", async () => {
+    const { saves, options } = setUp(() =>
+      Promise.reject(new DOMException("The upload was cancelled.", "AbortError")),
+    );
+
+    expect((await rejectionOf(linkSentUploads(options))).name).toBe("AbortError");
+    expect(getSendingUpload("u1")?.status).toBe("cancelled");
+    expect(saves).toEqual([
+      { parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }], attachmentIds: [] },
+    ]);
+  });
+});
+
+const namedFile = (name: string): UserAttachment => ({ id: name, file: new File(["x"], name), type: "pdf" });
+
+describe("getUploadFailureMessage", () => {
+  test("names the files that failed, escaped for the reply's Markdown and plain for a toast", () => {
+    const error = new AttachmentUploadError([namedFile("a_b*.pdf"), namedFile("[c](d).pdf")]);
+
+    expect(error.message).toBe("Couldn't upload a_b*.pdf and [c](d).pdf.");
+    expect(getUploadFailureMessage(error, "text")).toBe(
+      "Couldn't upload a_b*.pdf and [c](d).pdf, so this message wasn't sent. Edit it to add the files again.",
+    );
+    expect(getUploadFailureMessage(error, "markdown")).toBe(
+      String.raw`Couldn't upload a\_b\*\.pdf and \[c\]\(d\)\.pdf, so this message wasn't sent. Edit it to add the files again.`,
+    );
+  });
+
+  test("says what went wrong when the files uploaded but couldn't be saved with the message", () => {
+    expect(getUploadFailureMessage(new Error("save failed"), "text")).toBe(
+      "Couldn't attach your files, so this message wasn't sent. Edit it to add them again.",
+    );
+    expect(getUploadFailureMessage(new AttachmentUploadError([namedFile("a.pdf")]), "text")).toEndWith(
+      "Edit it to add the file again.",
+    );
   });
 });

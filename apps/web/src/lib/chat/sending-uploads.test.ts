@@ -77,4 +77,32 @@ describe("holdSendingUploads", () => {
 
     other.release();
   });
+
+  test("marks only the files that failed as failed, and the rest still uploading as not sent", () => {
+    const hold = holdSendingUploads("m8", [upload("p8"), upload("p9"), upload("p10")]);
+    hold.setProgress("p10", 0.3);
+
+    hold.markFailed(["p9"]);
+    hold.markCancelled();
+    expect(getSendingUpload("p8")?.status).toBe("cancelled");
+    expect(getSendingUpload("p9")?.status).toBe("failed");
+    expect(getSendingUpload("p10")).toMatchObject({ status: "cancelled", progress: 0.3 });
+
+    // A file not sent stays so until its message is edited, like a failed one.
+    hold.markSent();
+    expect(getSendingUpload("p8")?.status).toBe("cancelled");
+    hold.release();
+  });
+
+  test("an edit keeps the files it uploaded itself when it lets go of the message's old ones", () => {
+    const sent = holdSendingUploads("m11", [upload("p11")]);
+    sent.markFailed();
+    const edit = holdSendingUploads("m11", [upload("p12")]);
+
+    forgetSendingUploads("m11", ["p12"]);
+    expect(getSendingUpload("p11")).toBeUndefined();
+    expect(getSendingUpload("p12")?.messageId).toBe("m11");
+
+    edit.release();
+  });
 });
