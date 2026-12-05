@@ -1,5 +1,5 @@
 import type { Id } from "@ai-chat/backend/convex/_generated/dataModel";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { splitMessageTokens } from "@ai-chat/shared/chat/message-content";
 import { toText } from "@ui-sdk/react/token-input";
 
@@ -12,7 +12,7 @@ import {
   linkSentUploads,
   type SentAttachment,
 } from "./shared";
-import { getSendingUpload, holdSendingUploads } from "./sending-uploads";
+import { getSendingUpload, holdSendingUploads, type SendingUploadsHold } from "./sending-uploads";
 import type { UserAttachment } from "../types";
 
 const photo = { name: "a.png", size: 2048, mimeType: "image/png", path: "u/t/a.png" };
@@ -271,6 +271,12 @@ describe("linkSentUploads", () => {
   const tray: UserAttachment[] = [{ id: "u1", file: new File(["png"], "a.png"), type: "image" }];
   const uploaded: SentAttachment = { ...photo, attachmentId: attachmentId("att1"), uploadId: "u1" };
 
+  let hold: SendingUploadsHold | undefined;
+  afterEach(() => {
+    hold?.release();
+    hold = undefined;
+  });
+
   function setUp(upload: () => Promise<SentAttachment[]>, failSaves = 0) {
     const saves: Array<{ parts: unknown; attachmentIds: unknown }> = [];
     const options = {
@@ -282,14 +288,14 @@ describe("linkSentUploads", () => {
         saves.push(update);
         if (saves.length <= failSaves) throw new Error("save failed");
       },
-      release: holdSendingUploads(tray),
+      hold: (hold = holdSendingUploads("m1", tray)),
     };
     return { saves, options };
   }
 
-  test("saves the chips linked to the uploaded files, then lets go of the local files", async () => {
+  test("saves the chips linked to the uploaded files, then marks the local files as sent", async () => {
     const { saves, options } = setUp(async () => [uploaded]);
-    expect(getSendingUpload("u1")).toBe(tray[0]);
+    expect(getSendingUpload("u1")?.status).toBe("uploading");
 
     const requestParts = await linkSentUploads(options);
 
@@ -303,7 +309,7 @@ describe("linkSentUploads", () => {
       },
     ]);
     expect(requestParts.some((part) => part.type === "file")).toBe(true);
-    expect(getSendingUpload("u1")).toBeUndefined();
+    expect(getSendingUpload("u1")).toMatchObject({ status: "sent", progress: 1 });
   });
 
   test("names the files' chips and rethrows when the upload fails", async () => {
@@ -313,7 +319,7 @@ describe("linkSentUploads", () => {
     expect(saves).toEqual([
       { parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }], attachmentIds: [] },
     ]);
-    expect(getSendingUpload("u1")).toBeUndefined();
+    expect(getSendingUpload("u1")?.status).toBe("failed");
   });
 
   test("names the files' chips when saving the linked chips fails", async () => {
@@ -325,6 +331,6 @@ describe("linkSentUploads", () => {
       parts: [{ type: "text", text: "See [@a.png](name:)", state: "done" }],
       attachmentIds: [],
     });
-    expect(getSendingUpload("u1")).toBeUndefined();
+    expect(getSendingUpload("u1")?.status).toBe("failed");
   });
 });

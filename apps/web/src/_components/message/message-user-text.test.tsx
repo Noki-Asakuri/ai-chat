@@ -38,7 +38,7 @@ const { holdSendingUploads } = await import("@/lib/chat/sending-uploads");
 describe("MessageUserText", () => {
   test("shows a file still uploading as a chip previewed from the local file", () => {
     const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
-    const release = holdSendingUploads([{ id: "u1", file, type: "pdf" }]);
+    const hold = holdSendingUploads("m1", [{ id: "u1", file, type: "pdf" }]);
     const { container, unmount } = renderText("Read [@notes.pdf](upload:u1) please");
     try {
       const chip = container.querySelector('[data-slot="message-token"][data-token-type="upload"]');
@@ -51,7 +51,7 @@ describe("MessageUserText", () => {
     } finally {
       // Unmounted first, so letting go of the file doesn't re-render a chip outside act().
       unmount();
-      release();
+      hold.release();
     }
   });
 
@@ -66,7 +66,7 @@ describe("MessageUserText", () => {
 
   test("shows a file as its name once its upload is released", () => {
     const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
-    holdSendingUploads([{ id: "u3", file, type: "pdf" }])();
+    holdSendingUploads("m3", [{ id: "u3", file, type: "pdf" }]).release();
     const { container } = renderText("Read [@notes.pdf](upload:u3)");
 
     expect(container.querySelector('[data-slot="message-token"]')?.className).toBe("");
@@ -74,15 +74,30 @@ describe("MessageUserText", () => {
 
   test("turns a shown chip into its name when its upload is released", () => {
     const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
-    const release = holdSendingUploads([{ id: "u4", file, type: "pdf" }]);
+    const hold = holdSendingUploads("m4", [{ id: "u4", file, type: "pdf" }]);
     const { container } = renderText("Read [@notes.pdf](upload:u4)");
     const chip = () => container.querySelector('[data-slot="message-token"]');
     expect(chip()?.className).toContain("ring-border");
 
-    act(() => release());
+    act(() => hold.release());
 
     expect(chip()?.className).toBe("");
     expect(container.textContent).toBe("Read notes.pdf");
+  });
+
+  test("turns a shown chip into its name when its upload fails", () => {
+    const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    const hold = holdSendingUploads("m5", [{ id: "u5", file, type: "pdf" }]);
+    const { container, unmount } = renderText("Read [@notes.pdf](upload:u5)");
+    try {
+      act(() => hold.markFailed());
+
+      expect(container.querySelector('[data-slot="message-token"]')?.className).toBe("");
+      expect(container.textContent).toBe("Read notes.pdf");
+    } finally {
+      unmount();
+      hold.release();
+    }
   });
 
   test("shows file tokens as chips inline with the text", () => {

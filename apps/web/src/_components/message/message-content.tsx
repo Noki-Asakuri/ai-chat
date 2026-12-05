@@ -10,7 +10,7 @@ import {
   splitAssistantFlow,
   type AssistantFlowBlock,
 } from "./message-flow";
-import { MessageAttachmentsDisplay } from "./message-attachments-display";
+import { MessageAttachmentsDisplay, usePendingUploads } from "./message-attachments-display";
 import { ProviderAvatar, UserMessageAvatar } from "./message-avatars";
 import { StreamDownWrapper } from "./message-markdown";
 import { MessagePending } from "./message-pending";
@@ -35,16 +35,24 @@ export function MessageContent({ message, showUserAvatar = true }: MessageConten
 function UserMessageContent({ message, showUserAvatar = true }: MessageContentProps) {
   const fileParts = getFileParts(message);
   const textParts = getTextParts(message);
+  const pendingUploads = usePendingUploads(message);
 
   const isError = message.status === "error";
-  if (!isError && fileParts.length === 0 && textParts.length === 0) return null;
+  if (!isError && fileParts.length === 0 && textParts.length === 0 && pendingUploads.length === 0) {
+    return null;
+  }
 
   return (
     <div className="flex w-full min-w-0 items-start justify-end gap-2">
       {isError ? (
         <MessageError message={getErrorText(message)} withSurface />
       ) : (
-        <UserMessageBody message={message} fileParts={fileParts} textParts={textParts} />
+        <UserMessageBody
+          message={message}
+          fileParts={fileParts}
+          textParts={textParts}
+          pendingUploads={pendingUploads}
+        />
       )}
       {showUserAvatar && <UserMessageAvatar className="mt-0.5" />}
     </div>
@@ -55,16 +63,19 @@ function UserMessageBody({
   message,
   fileParts,
   textParts,
+  pendingUploads,
 }: {
   message: ChatMessage;
   fileParts: ReturnType<typeof getFileParts>;
   textParts: ReturnType<typeof getTextParts>;
+  pendingUploads: ReturnType<typeof usePendingUploads>;
 }) {
   return (
     <div data-slot="message-content" className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
       <MessageAttachmentsDisplay
         parts={fileParts}
         attachments={message.attachments}
+        pendingUploads={pendingUploads}
         role={message.role}
         messageId={message._id}
         className="max-w-[85%] items-end sm:max-w-[80%]"

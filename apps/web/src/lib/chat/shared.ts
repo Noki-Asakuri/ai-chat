@@ -10,6 +10,7 @@ import { FILE_TOKEN_TYPE, linkSentFileChips, parseComposerInput } from "./compos
 import { getConvexReactClient } from "../convex/client";
 import { uploadFileToR2 } from "../convex/upload-files";
 import { messageStoreActions } from "../store/messages-store";
+import type { SendingUploadsHold } from "./sending-uploads";
 import type { ChatMessage, UIChatMessage, UserAttachment } from "../types";
 import { format } from "../utils";
 
@@ -175,15 +176,15 @@ type LinkSentUploadsOptions = {
   upload: (uploads: UserAttachment[]) => Promise<SentAttachment[]>;
   /** Saves the message again with these parts and files. */
   save: (update: { parts: ChatMessage["parts"]; attachmentIds: Array<Id<"attachments">> }) => Promise<void>;
-  /** Lets go of the held files, once their chips no longer need them. */
-  release: () => void;
+  /** The held files, marked as sent or failed once that's known. */
+  hold: Pick<SendingUploadsHold, "markSent" | "markFailed">;
 };
 
 /**
  * Uploads a sent message's added files and saves the message with its chips pointing at them,
- * returning what the model reads for it. If that fails, the message is saved with those chips as
- * their names, as for any file not sent, and the error is thrown on. The held files are let go of
- * either way.
+ * returning what the model reads for it. If that fails, the held files are marked as failed, the
+ * message is saved with those chips as their names, as for any file not sent, and the error is
+ * thrown on.
  */
 export async function linkSentUploads({
   displayText,
@@ -191,7 +192,7 @@ export async function linkSentUploads({
   uploads,
   upload,
   save,
-  release,
+  hold,
 }: LinkSentUploadsOptions): Promise<UIChatMessage["parts"]> {
   try {
     const sentAttachments = [...referencedAttachments, ...(await upload(uploads))];
@@ -203,8 +204,10 @@ export async function linkSentUploads({
         attachmentIds: sentAttachments.map((attachment) => attachment.attachmentId),
       });
     }
+    hold.markSent();
     return requestParts;
   } catch (error) {
+    hold.markFailed();
     if (uploads.length > 0) {
       try {
         await save({
@@ -216,8 +219,6 @@ export async function linkSentUploads({
       }
     }
     throw error;
-  } finally {
-    release();
   }
 }
 
@@ -334,6 +335,8 @@ type UploadedAttachment = SentAttachment & { uploadId: string };
 export function uploadUserAttachment(
   attachments: UserAttachment[],
   threadId: Id<"threads">,
+  /** Called as each file's bytes are sent, with its tray id and the share sent, from 0 to 1. */
+  onProgress?: (uploadId: string, progress: number) => void,
 ): Promise<UploadedAttachment[]> {
   const uploadPromises: Promise<UploadedAttachment>[] = [];
   const convexClient = getConvexReactClient();
@@ -349,7 +352,11 @@ export function uploadUserAttachment(
       type: attachment.type,
     });
 
-    const uploadFilePromise = uploadFileToR2(attachment.file, { fileId: attachment.id, threadId });
+    const uploadFilePromise = uploadFileToR2(
+      attachment.file,
+      { fileId: attachment.id, threadId },
+      onProgress && ((progress) => onProgress(attachment.id, progress)),
+    );
 
     const [{ docId }, filePath] = await Promise.all([createAttachmentPromise, uploadFilePromise]);
     return {

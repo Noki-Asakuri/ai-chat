@@ -2,15 +2,43 @@ import { useSyncExternalStore } from "react";
 
 import type { UserAttachment } from "../types";
 
+export type SendingUploadStatus = "uploading" | "sent" | "failed";
+
+/** A file added to a message being sent, previewed from the local file while it uploads. */
+export type SendingUpload = {
+  upload: UserAttachment;
+  /** The `messageId` of the message it's sent with. */
+  messageId: string;
+  status: SendingUploadStatus;
+  /** The share of its bytes sent, from 0 to 1, or null before any are. */
+  progress: number | null;
+};
+
+/** How long a sent file stays previewable, so its message has time to show the saved file. */
+export const SENT_UPLOAD_GRACE_MS = 30_000;
+
 /**
- * Files of a message being sent, by their tray id, from when the message is saved until its chips
- * point at the uploaded attachments. The composer's tray is cleared on send, so the sent message's
- * chips preview their files from here meanwhile.
+ * Files of messages being sent, by their tray id, from when the message is saved until it shows
+ * the uploaded files. The composer's tray is cleared on send, so the sent message previews its
+ * files from here meanwhile. A file that failed to upload stays here, so its message can show
+ * that it wasn't sent, until the message is edited or the page is reloaded.
  */
-const sendingUploads = new Map<string, UserAttachment>();
+const sendingUploads = new Map<string, SendingUpload>();
+const NO_UPLOADS: ReadonlyArray<SendingUpload> = [];
+const uploadsByMessage = new Map<string, ReadonlyArray<SendingUpload>>();
 const listeners = new Set<() => void>();
 
-function notify() {
+/**
+ * Tells listeners the files of `messageIds` changed. Only those messages get a new list, so a
+ * progress tick re-renders the message uploading, not every message with files held.
+ */
+function notify(messageIds: Iterable<string>) {
+  for (const messageId of new Set(messageIds)) {
+    const entries = [...sendingUploads.values()].filter((entry) => entry.messageId === messageId);
+    if (entries.length > 0) uploadsByMessage.set(messageId, entries);
+    else uploadsByMessage.delete(messageId);
+  }
+
   for (const listener of listeners) listener();
 }
 
@@ -21,28 +49,101 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Keeps `uploads` previewable until the returned function is called. */
-export function holdSendingUploads(uploads: ReadonlyArray<UserAttachment>): () => void {
-  for (const upload of uploads) sendingUploads.set(upload.id, upload);
-  if (uploads.length > 0) notify();
+/** The entry of `upload`, if still its own: a hold only changes its entries, not ones a later send replaced. */
+function held(upload: UserAttachment): SendingUpload | undefined {
+  const entry = sendingUploads.get(upload.id);
+  return entry?.upload === upload ? entry : undefined;
+}
 
-  return () => {
-    let released = false;
+export type SendingUploadsHold = {
+  /** Records how much of the file with tray id `id` is sent, from 0 to 1. */
+  setProgress: (id: string, progress: number) => void;
+  /** The files are saved with their message; they're let go of once it has had time to show them. */
+  markSent: () => void;
+  /** The files weren't sent with their message, which keeps showing them as failed. */
+  markFailed: () => void;
+  /** Lets go of the files at once, as when their message wasn't saved. */
+  release: () => void;
+};
+
+/** Keeps `uploads`, sent with the message `messageId`, previewable while they upload. */
+export function holdSendingUploads(
+  messageId: string,
+  uploads: ReadonlyArray<UserAttachment>,
+): SendingUploadsHold {
+  // A file held again by a later send moves to that send's message.
+  const replacedMessageIds = uploads.flatMap((upload) => sendingUploads.get(upload.id)?.messageId ?? []);
+  for (const upload of uploads) {
+    sendingUploads.set(upload.id, { upload, messageId, status: "uploading", progress: null });
+  }
+  if (uploads.length > 0) notify([messageId, ...replacedMessageIds]);
+
+  function update(change: (entry: SendingUpload) => SendingUpload | undefined) {
+    let changed = false;
     for (const upload of uploads) {
-      if (sendingUploads.get(upload.id) !== upload) continue;
-      sendingUploads.delete(upload.id);
-      released = true;
+      const entry = held(upload);
+      if (!entry) continue;
+
+      const next = change(entry);
+      if (next === entry) continue;
+      if (next) sendingUploads.set(upload.id, next);
+      else sendingUploads.delete(upload.id);
+      changed = true;
     }
-    if (released) notify();
+    if (changed) notify([messageId]);
+  }
+
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    clearTimeout(releaseTimer);
+    update(() => undefined);
+  };
+
+  return {
+    setProgress: (id, progress) => {
+      const upload = uploads.find((item) => item.id === id);
+      const entry = upload && held(upload);
+      if (!entry || entry.status !== "uploading" || entry.progress === progress) return;
+
+      sendingUploads.set(id, { ...entry, progress });
+      notify([messageId]);
+    },
+    markSent: () => {
+      update((entry) => (entry.status === "sent" ? entry : { ...entry, status: "sent", progress: 1 }));
+      clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(release, SENT_UPLOAD_GRACE_MS);
+    },
+    markFailed: () => {
+      update((entry) => (entry.status === "uploading" ? { ...entry, status: "failed" } : entry));
+    },
+    release,
   };
 }
 
-export function getSendingUpload(id: string): UserAttachment | undefined {
+/**
+ * Lets go of every file held for the message `messageId`, as when it's edited: its files are then
+ * whatever the edit saves, so a file that failed to upload with it no longer belongs to it.
+ */
+export function forgetSendingUploads(messageId: string): void {
+  const ids = [...sendingUploads].flatMap(([id, entry]) => (entry.messageId === messageId ? [id] : []));
+  if (ids.length === 0) return;
+
+  for (const id of ids) sendingUploads.delete(id);
+  notify([messageId]);
+}
+
+export function getSendingUpload(id: string): SendingUpload | undefined {
   return sendingUploads.get(id);
 }
 
-/** The held file for `id`, kept current as files are held and let go of. */
-export function useSendingUpload(id: string | undefined): UserAttachment | undefined {
+/** The held file for tray id `id`, kept current as it uploads. */
+export function useSendingUpload(id: string | undefined): SendingUpload | undefined {
   const read = () => (id === undefined ? undefined : sendingUploads.get(id));
   return useSyncExternalStore(subscribe, read, read);
+}
+
+/** The held files sent with the message `messageId`, in the order they were added. */
+export function useMessageSendingUploads(messageId: string): ReadonlyArray<SendingUpload> {
+  const read = () => uploadsByMessage.get(messageId) ?? NO_UPLOADS;
+  return useSyncExternalStore(subscribe, read, () => NO_UPLOADS);
 }
