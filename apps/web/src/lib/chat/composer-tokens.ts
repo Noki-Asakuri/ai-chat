@@ -493,6 +493,23 @@ export function linkSentFileChips(
   return toText(value);
 }
 
+/** Points the chips of added files whose tray ids are in `idByUploadId` at their new ids. */
+export function renameUploadChips(text: string, idByUploadId: ReadonlyMap<string, string>): string {
+  const value = fromText(text);
+  const renamed = (segment: string | Token) =>
+    isToken(segment) && segment.type === UPLOAD_TOKEN_TYPE ? idByUploadId.get(segment.value) : undefined;
+  if (!value.some((segment) => renamed(segment) !== undefined)) return text;
+
+  return toText(
+    value.map((segment) => {
+      const id = renamed(segment);
+      return id !== undefined && isToken(segment)
+        ? { type: segment.type, value: id, label: segment.label }
+        : segment;
+    }),
+  );
+}
+
 /**
  * A draft restored without its tray: the chips of files that were added to it become name chips,
  * since those files are gone.

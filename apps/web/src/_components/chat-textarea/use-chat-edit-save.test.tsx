@@ -102,13 +102,28 @@ function startEditing(attachments: UserAttachment[]) {
   messageStoreActions.setCurrentThreadId(threadId);
   chatStoreActions.setEditMessage({
     _id: messageId,
-    input: "Look at these",
+    input: `Look at ${attachments.map((file) => `[@${file.file.name}](upload:${file.id})`).join(" ")}`,
     model: "test-model",
     currentAttachments: [],
     keptAttachmentIds: [],
     attachments,
     modelParams: {},
   });
+}
+
+/**
+ * The editor keeps the files, under new tray ids and with their chips pointing at them: the old ids
+ * name uploads that were deleted, and that deletion finishes later, so a retry mustn't reuse them.
+ */
+function expectRenewedIds(files: UserAttachment[]) {
+  const edit = useChatStore.getState().editMessage;
+  expect(edit?.attachments.map((attachment) => attachment.file)).toEqual(files.map((file) => file.file));
+  for (const [index, attachment] of (edit?.attachments ?? []).entries()) {
+    const old = files[index]!;
+    expect(attachment.id).not.toBe(old.id);
+    expect(edit?.input).toContain(`[@${old.file.name}](upload:${attachment.id})`);
+    expect(edit?.input).not.toContain(`upload:${old.id})`);
+  }
 }
 
 afterEach(() => {
@@ -164,8 +179,8 @@ describe("useChatEditSave", () => {
       description: "Couldn't upload e3.pdf. Try again, or remove it.",
     });
     expect(retries).toEqual([]);
-    expect(useChatStore.getState().editMessage?.attachments).toEqual(files);
     expect(getSendingUpload("e2")).toBeUndefined();
+    expectRenewedIds(files);
     expect(getSendingUpload("e3")).toBeUndefined();
   });
 
@@ -180,6 +195,17 @@ describe("useChatEditSave", () => {
 
     await waitFor(() => expect(deletedIds).toEqual(["att_e4"]));
     expect(getSendingUpload("e4")).toBeUndefined();
+    expectRenewedIds([file]);
+  });
+});
+
+describe("renewEditAttachmentIds", () => {
+  test("leaves alone the edit of another message, opened while the save was failing", () => {
+    const file = pdf("e5");
+    startEditing([file]);
+
+    chatStoreActions.renewEditAttachmentIds(testId<"messages">("doc_other"));
+    expect(useChatStore.getState().editMessage?.attachments).toEqual([file]);
   });
 });
 

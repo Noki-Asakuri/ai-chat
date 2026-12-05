@@ -59,8 +59,10 @@ export function useChatEditSave() {
         uploadUserAttachment(addedFiles, threadId, { onProgress: heldUploads?.setProgress }),
       );
       if (uploadError) {
-        // The editor stays open with the files still in its tray, so nothing is kept to show.
+        // The editor stays open with the files still in its tray, so nothing is kept to show. Their
+        // uploads were deleted, so trying again uploads them under new ids.
         heldUploads?.release();
+        chatStoreActions.renewEditAttachmentIds(editMessage._id);
         console.error("[Chat] Failed to upload an edit's files", uploadError);
         toast.error("Your edit wasn't saved", {
           description: getEditUploadErrorDescription(uploadError),
@@ -104,6 +106,7 @@ export function useChatEditSave() {
       // The edit wasn't saved, so the files it uploaded aren't the message's.
       heldUploads?.release();
       if (uploaded.length > 0) {
+        chatStoreActions.renewEditAttachmentIds(editMessage._id);
         try {
           await deleteAttachments({ attachmentIds: uploaded.map((attachment) => attachment.attachmentId) });
         } catch (error) {

@@ -374,9 +374,12 @@ function listFileNames(names: ReadonlyArray<string>): string {
   return fileNameList.format(names);
 }
 
-// Escapes what Markdown reads as formatting, so a file's name shows as typed in a rendered error.
+/**
+ * Escapes what Markdown reads as formatting, math included, so a file's name shows as typed in a
+ * rendered error. Character references, not backslashes: the renderer reads `\(` and `\[` as math.
+ */
 function escapeMarkdown(text: string): string {
-  return text.replaceAll(/[\\`*_{}[\]()<>#+\-.!|~]/g, String.raw`\$&`);
+  return text.replaceAll(/[\\`*_{}[\]()<>#+\-.!|~$&]/g, (character) => `&#${character.codePointAt(0)};`);
 }
 
 /**

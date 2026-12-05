@@ -381,7 +381,7 @@ describe("getUploadFailureMessage", () => {
       "Couldn't upload a_b*.pdf and [c](d).pdf, so this message wasn't sent. Edit it to add the files again.",
     );
     expect(getUploadFailureMessage(error, "markdown")).toBe(
-      String.raw`Couldn't upload a\_b\*\.pdf and \[c\]\(d\)\.pdf, so this message wasn't sent. Edit it to add the files again.`,
+      "Couldn't upload a&#95;b&#42;&#46;pdf and &#91;c&#93;&#40;d&#41;&#46;pdf, so this message wasn't sent. Edit it to add the files again.",
     );
   });
 
