@@ -192,297 +192,297 @@ function mergeServerMessage(
   return incoming;
 }
 
+function sanitizeVariantMap(
+  variantMap: VariantMessageIdsByUserMessageId,
+  messagesById: Record<Id<"messages">, ChatMessage>,
+) {
+  const next: VariantMessageIdsByUserMessageId = {};
+
+  for (const userMessage of Object.values(messagesById)) {
+    if (userMessage.role !== "user") continue;
+    const userMessageId = userMessage._id;
+
+    const variants = variantMap[userMessageId] ?? [];
+    const nextVariants: Array<Id<"messages">> = [];
+
+    for (const variantId of variants) {
+      const assistantMessage = messagesById[variantId];
+      if (!assistantMessage || assistantMessage.role !== "assistant") continue;
+      nextVariants.push(variantId);
+    }
+
+    if (nextVariants.length === 0) continue;
+    next[userMessageId] = nextVariants;
+  }
+
+  return next;
+}
+
+function buildVariantMapFromCanonical(
+  messages: ChatMessage[],
+) {
+  const next: VariantMessageIdsByUserMessageId = {};
+
+  let previousUserMessageId: Id<"messages"> | null = null;
+  for (const message of messages) {
+    if (message.role === "user") {
+      previousUserMessageId = message._id;
+      continue;
+    }
+
+    if (message.role !== "assistant") continue;
+    if (!previousUserMessageId) continue;
+
+    if (!next[previousUserMessageId]) {
+      next[previousUserMessageId] = [];
+    }
+
+    next[previousUserMessageId]!.push(message._id);
+  }
+
+  return next;
+}
+
+function buildUserMessageMap(
+  canonicalMessages: ChatMessage[],
+  allMessagesById: Record<Id<"messages">, ChatMessage>,
+  variantMap: VariantMessageIdsByUserMessageId,
+) {
+  const next: UserMessageIdByMessageId = {};
+
+  for (const message of canonicalMessages) {
+    if (message.role === "user") {
+      next[message._id] = message._id;
+    }
+  }
+
+  let previousUserMessageId: Id<"messages"> | null = null;
+  for (const message of canonicalMessages) {
+    if (message.role === "user") {
+      previousUserMessageId = message._id;
+      continue;
+    }
+
+    if (message.role !== "assistant") continue;
+
+    const parentUserMessageId = message.parentUserMessageId ?? previousUserMessageId;
+    if (!parentUserMessageId) continue;
+
+    next[message._id] = parentUserMessageId;
+  }
+
+  for (const message of Object.values(allMessagesById)) {
+    if (message.role !== "user") continue;
+    const userMessageId = message._id;
+    next[userMessageId] = userMessageId;
+
+    const variants = variantMap[userMessageId] ?? [];
+    for (const variantId of variants) {
+      next[variantId] = userMessageId;
+    }
+  }
+
+  for (const message of Object.values(allMessagesById)) {
+    if (message.role !== "assistant") continue;
+
+    if (!message.parentUserMessageId) continue;
+    next[message._id] = message.parentUserMessageId;
+  }
+
+  return next;
+}
+
+function buildActiveAssistantMap(
+  canonicalMessages: ChatMessage[],
+  variantMap: VariantMessageIdsByUserMessageId,
+  userMessageMap: UserMessageIdByMessageId,
+) {
+  const next: ActiveAssistantMessageIdByUserMessageId = {};
+
+  let previousUserMessageId: Id<"messages"> | null = null;
+  for (const message of canonicalMessages) {
+    if (message.role === "user") {
+      previousUserMessageId = message._id;
+      continue;
+    }
+
+    if (message.role !== "assistant") continue;
+
+    const userMessageId = userMessageMap[message._id] ?? previousUserMessageId;
+    if (!userMessageId) continue;
+
+    next[userMessageId] = message._id;
+  }
+
+  for (const message of canonicalMessages) {
+    if (message.role !== "user") continue;
+    const userMessageId = message._id;
+    if (next[userMessageId]) continue;
+
+    const variants = variantMap[userMessageId] ?? [];
+    const latestVariantId = variants[variants.length - 1];
+    if (!latestVariantId) continue;
+
+    next[userMessageId] = latestVariantId;
+  }
+
+  return next;
+}
+
+function ensureThreadStateInDraft(
+  state: MessagesStore,
+  threadId: Id<"threads">,
+): ThreadMessagesState {
+  const existing = state.threadsById[threadId];
+  if (existing) return existing;
+
+  const created: ThreadMessagesState = {
+    allMessageIds: [],
+    messageIds: [],
+    messagesById: {},
+
+    variantMessageIdsByUserMessageId: {},
+    userMessageIdByMessageId: {},
+    activeAssistantMessageIdByUserMessageId: {},
+
+    localMetaById: {},
+    latestAppliedSyncToken: 0,
+  };
+
+  state.threadsById[threadId] = created;
+  return created;
+}
+
+function mergeMessageIdLists(
+  existingIds: Array<Id<"messages">>,
+  incomingIds: Array<Id<"messages">>,
+  messagesById: Record<Id<"messages">, ChatMessage>,
+): Array<Id<"messages">> {
+  const mergedById: Record<Id<"messages">, ChatMessage> = {};
+
+  for (const id of existingIds) {
+    const message = messagesById[id];
+    if (!message) continue;
+    mergedById[id] = message;
+  }
+
+  for (const id of incomingIds) {
+    const message = messagesById[id];
+    if (!message) continue;
+    mergedById[id] = message;
+  }
+
+  const mergedMessages = sortMessagesByCreatedAt(Object.values(mergedById));
+  const nextIds: Array<Id<"messages">> = [];
+
+  for (const message of mergedMessages) {
+    nextIds.push(message._id);
+  }
+
+  return nextIds;
+}
+
+function mergeLatestCanonicalMessageIds(
+  existingIds: Array<Id<"messages">>,
+  incomingIds: Array<Id<"messages">>,
+  messagesById: Record<Id<"messages">, ChatMessage>,
+): Array<Id<"messages">> {
+  const incomingUserMessageIds = new Set<Id<"messages">>();
+
+  for (const id of incomingIds) {
+    const message = messagesById[id];
+    if (!message) continue;
+
+    if (message.role === "user") {
+      incomingUserMessageIds.add(message._id);
+    } else if (message.parentUserMessageId) {
+      incomingUserMessageIds.add(message.parentUserMessageId);
+    }
+  }
+
+  const retainedExistingIds: Array<Id<"messages">> = [];
+  let previousUserMessageId: Id<"messages"> | null = null;
+
+  for (const id of existingIds) {
+    const message = messagesById[id];
+    if (!message) continue;
+
+    if (message.role === "user") {
+      previousUserMessageId = message._id;
+      retainedExistingIds.push(id);
+      continue;
+    }
+
+    const userMessageId = message.parentUserMessageId ?? previousUserMessageId;
+    if (userMessageId && incomingUserMessageIds.has(userMessageId)) continue;
+
+    retainedExistingIds.push(id);
+  }
+
+  return mergeMessageIdLists(retainedExistingIds, incomingIds, messagesById);
+}
+
+function mergeVariantMaps(
+  existingMap: VariantMessageIdsByUserMessageId,
+  incomingMap: VariantMessageIdsByUserMessageId,
+  messagesById: Record<Id<"messages">, ChatMessage>,
+) {
+  const merged: VariantMessageIdsByUserMessageId = {};
+
+  for (const userMessage of Object.values(messagesById)) {
+    if (userMessage.role !== "user") continue;
+    const userMessageId = userMessage._id;
+
+    const variants = existingMap[userMessageId] ?? [];
+    const validVariants: Array<Id<"messages">> = [];
+
+    for (const variantId of variants) {
+      const assistantMessage = messagesById[variantId];
+      if (!assistantMessage || assistantMessage.role !== "assistant") continue;
+      validVariants.push(variantId);
+    }
+
+    if (validVariants.length > 0) {
+      merged[userMessageId] = validVariants;
+    }
+  }
+
+  for (const userMessage of Object.values(messagesById)) {
+    if (userMessage.role !== "user") continue;
+    const userMessageId = userMessage._id;
+
+    const previousVariants = merged[userMessageId] ?? [];
+    const incomingVariants = incomingMap[userMessageId] ?? [];
+    const mergedVariantsById: Record<Id<"messages">, ChatMessage> = {};
+
+    for (const variantId of previousVariants) {
+      const assistantMessage = messagesById[variantId];
+      if (!assistantMessage || assistantMessage.role !== "assistant") continue;
+      mergedVariantsById[variantId] = assistantMessage;
+    }
+
+    for (const variantId of incomingVariants) {
+      const assistantMessage = messagesById[variantId];
+      if (!assistantMessage || assistantMessage.role !== "assistant") continue;
+      mergedVariantsById[variantId] = assistantMessage;
+    }
+
+    const mergedVariants = sortMessagesByCreatedAt(Object.values(mergedVariantsById));
+    if (mergedVariants.length === 0) continue;
+
+    const nextVariants: Array<Id<"messages">> = [];
+    for (const variantMessage of mergedVariants) {
+      nextVariants.push(variantMessage._id);
+    }
+
+    merged[userMessageId] = nextVariants;
+  }
+
+  return merged;
+}
+
 export const useMessageStore = create<MessagesStore>()(
   immer((set) => {
-    function sanitizeVariantMap(
-      variantMap: VariantMessageIdsByUserMessageId,
-      messagesById: Record<Id<"messages">, ChatMessage>,
-    ) {
-      const next: VariantMessageIdsByUserMessageId = {};
-
-      for (const userMessage of Object.values(messagesById)) {
-        if (userMessage.role !== "user") continue;
-        const userMessageId = userMessage._id;
-
-        const variants = variantMap[userMessageId] ?? [];
-        const nextVariants: Array<Id<"messages">> = [];
-
-        for (const variantId of variants) {
-          const assistantMessage = messagesById[variantId];
-          if (!assistantMessage || assistantMessage.role !== "assistant") continue;
-          nextVariants.push(variantId);
-        }
-
-        if (nextVariants.length === 0) continue;
-        next[userMessageId] = nextVariants;
-      }
-
-      return next;
-    }
-
-    function buildVariantMapFromCanonical(
-      messages: ChatMessage[],
-    ) {
-      const next: VariantMessageIdsByUserMessageId = {};
-
-      let previousUserMessageId: Id<"messages"> | null = null;
-      for (const message of messages) {
-        if (message.role === "user") {
-          previousUserMessageId = message._id;
-          continue;
-        }
-
-        if (message.role !== "assistant") continue;
-        if (!previousUserMessageId) continue;
-
-        if (!next[previousUserMessageId]) {
-          next[previousUserMessageId] = [];
-        }
-
-        next[previousUserMessageId]!.push(message._id);
-      }
-
-      return next;
-    }
-
-    function buildUserMessageMap(
-      canonicalMessages: ChatMessage[],
-      allMessagesById: Record<Id<"messages">, ChatMessage>,
-      variantMap: VariantMessageIdsByUserMessageId,
-    ) {
-      const next: UserMessageIdByMessageId = {};
-
-      for (const message of canonicalMessages) {
-        if (message.role === "user") {
-          next[message._id] = message._id;
-        }
-      }
-
-      let previousUserMessageId: Id<"messages"> | null = null;
-      for (const message of canonicalMessages) {
-        if (message.role === "user") {
-          previousUserMessageId = message._id;
-          continue;
-        }
-
-        if (message.role !== "assistant") continue;
-
-        const parentUserMessageId = message.parentUserMessageId ?? previousUserMessageId;
-        if (!parentUserMessageId) continue;
-
-        next[message._id] = parentUserMessageId;
-      }
-
-      for (const message of Object.values(allMessagesById)) {
-        if (message.role !== "user") continue;
-        const userMessageId = message._id;
-        next[userMessageId] = userMessageId;
-
-        const variants = variantMap[userMessageId] ?? [];
-        for (const variantId of variants) {
-          next[variantId] = userMessageId;
-        }
-      }
-
-      for (const message of Object.values(allMessagesById)) {
-        if (message.role !== "assistant") continue;
-
-        if (!message.parentUserMessageId) continue;
-        next[message._id] = message.parentUserMessageId;
-      }
-
-      return next;
-    }
-
-    function buildActiveAssistantMap(
-      canonicalMessages: ChatMessage[],
-      variantMap: VariantMessageIdsByUserMessageId,
-      userMessageMap: UserMessageIdByMessageId,
-    ) {
-      const next: ActiveAssistantMessageIdByUserMessageId = {};
-
-      let previousUserMessageId: Id<"messages"> | null = null;
-      for (const message of canonicalMessages) {
-        if (message.role === "user") {
-          previousUserMessageId = message._id;
-          continue;
-        }
-
-        if (message.role !== "assistant") continue;
-
-        const userMessageId = userMessageMap[message._id] ?? previousUserMessageId;
-        if (!userMessageId) continue;
-
-        next[userMessageId] = message._id;
-      }
-
-      for (const message of canonicalMessages) {
-        if (message.role !== "user") continue;
-        const userMessageId = message._id;
-        if (next[userMessageId]) continue;
-
-        const variants = variantMap[userMessageId] ?? [];
-        const latestVariantId = variants[variants.length - 1];
-        if (!latestVariantId) continue;
-
-        next[userMessageId] = latestVariantId;
-      }
-
-      return next;
-    }
-
-    function ensureThreadStateInDraft(
-      state: MessagesStore,
-      threadId: Id<"threads">,
-    ): ThreadMessagesState {
-      const existing = state.threadsById[threadId];
-      if (existing) return existing;
-
-      const created: ThreadMessagesState = {
-        allMessageIds: [],
-        messageIds: [],
-        messagesById: {},
-
-        variantMessageIdsByUserMessageId: {},
-        userMessageIdByMessageId: {},
-        activeAssistantMessageIdByUserMessageId: {},
-
-        localMetaById: {},
-        latestAppliedSyncToken: 0,
-      };
-
-      state.threadsById[threadId] = created;
-      return created;
-    }
-
-    function mergeMessageIdLists(
-      existingIds: Array<Id<"messages">>,
-      incomingIds: Array<Id<"messages">>,
-      messagesById: Record<Id<"messages">, ChatMessage>,
-    ): Array<Id<"messages">> {
-      const mergedById: Record<Id<"messages">, ChatMessage> = {};
-
-      for (const id of existingIds) {
-        const message = messagesById[id];
-        if (!message) continue;
-        mergedById[id] = message;
-      }
-
-      for (const id of incomingIds) {
-        const message = messagesById[id];
-        if (!message) continue;
-        mergedById[id] = message;
-      }
-
-      const mergedMessages = sortMessagesByCreatedAt(Object.values(mergedById));
-      const nextIds: Array<Id<"messages">> = [];
-
-      for (const message of mergedMessages) {
-        nextIds.push(message._id);
-      }
-
-      return nextIds;
-    }
-
-    function mergeLatestCanonicalMessageIds(
-      existingIds: Array<Id<"messages">>,
-      incomingIds: Array<Id<"messages">>,
-      messagesById: Record<Id<"messages">, ChatMessage>,
-    ): Array<Id<"messages">> {
-      const incomingUserMessageIds = new Set<Id<"messages">>();
-
-      for (const id of incomingIds) {
-        const message = messagesById[id];
-        if (!message) continue;
-
-        if (message.role === "user") {
-          incomingUserMessageIds.add(message._id);
-        } else if (message.parentUserMessageId) {
-          incomingUserMessageIds.add(message.parentUserMessageId);
-        }
-      }
-
-      const retainedExistingIds: Array<Id<"messages">> = [];
-      let previousUserMessageId: Id<"messages"> | null = null;
-
-      for (const id of existingIds) {
-        const message = messagesById[id];
-        if (!message) continue;
-
-        if (message.role === "user") {
-          previousUserMessageId = message._id;
-          retainedExistingIds.push(id);
-          continue;
-        }
-
-        const userMessageId = message.parentUserMessageId ?? previousUserMessageId;
-        if (userMessageId && incomingUserMessageIds.has(userMessageId)) continue;
-
-        retainedExistingIds.push(id);
-      }
-
-      return mergeMessageIdLists(retainedExistingIds, incomingIds, messagesById);
-    }
-
-    function mergeVariantMaps(
-      existingMap: VariantMessageIdsByUserMessageId,
-      incomingMap: VariantMessageIdsByUserMessageId,
-      messagesById: Record<Id<"messages">, ChatMessage>,
-    ) {
-      const merged: VariantMessageIdsByUserMessageId = {};
-
-      for (const userMessage of Object.values(messagesById)) {
-        if (userMessage.role !== "user") continue;
-        const userMessageId = userMessage._id;
-
-        const variants = existingMap[userMessageId] ?? [];
-        const validVariants: Array<Id<"messages">> = [];
-
-        for (const variantId of variants) {
-          const assistantMessage = messagesById[variantId];
-          if (!assistantMessage || assistantMessage.role !== "assistant") continue;
-          validVariants.push(variantId);
-        }
-
-        if (validVariants.length > 0) {
-          merged[userMessageId] = validVariants;
-        }
-      }
-
-      for (const userMessage of Object.values(messagesById)) {
-        if (userMessage.role !== "user") continue;
-        const userMessageId = userMessage._id;
-
-        const previousVariants = merged[userMessageId] ?? [];
-        const incomingVariants = incomingMap[userMessageId] ?? [];
-        const mergedVariantsById: Record<Id<"messages">, ChatMessage> = {};
-
-        for (const variantId of previousVariants) {
-          const assistantMessage = messagesById[variantId];
-          if (!assistantMessage || assistantMessage.role !== "assistant") continue;
-          mergedVariantsById[variantId] = assistantMessage;
-        }
-
-        for (const variantId of incomingVariants) {
-          const assistantMessage = messagesById[variantId];
-          if (!assistantMessage || assistantMessage.role !== "assistant") continue;
-          mergedVariantsById[variantId] = assistantMessage;
-        }
-
-        const mergedVariants = sortMessagesByCreatedAt(Object.values(mergedVariantsById));
-        if (mergedVariants.length === 0) continue;
-
-        const nextVariants: Array<Id<"messages">> = [];
-        for (const variantMessage of mergedVariants) {
-          nextVariants.push(variantMessage._id);
-        }
-
-        merged[userMessageId] = nextVariants;
-      }
-
-      return merged;
-    }
-
     return {
       currentThreadId: null,
       setCurrentThreadId: function setCurrentThreadId(threadId) {

@@ -1,6 +1,7 @@
 import type { Doc, Id } from "@ai-chat/backend/convex/_generated/dataModel";
 
 import type { Token } from "@ui-sdk/react/token-input";
+import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { z } from "zod/v4";
@@ -13,6 +14,7 @@ import {
   MAIN_COMPOSER_ID,
   nameComposerChips,
   removeComposerChips,
+  renameUploadChips,
   UPLOAD_TOKEN_TYPE,
   withoutUploadChips,
 } from "../chat/composer-tokens";
@@ -40,6 +42,13 @@ export type ChatStore = {
   addEditAttachments: (attachments: UserAttachment[]) => void;
   removeEditAttachment: (id: string) => void;
   removeEditExistingAttachment: (id: Id<"attachments">) => void;
+  /**
+   * Gives the files added in the edit of message `messageId` new tray ids, and their chips with
+   * them, after an upload of them was deleted. A file's tray id names where it's uploaded to, and a
+   * deleted upload is removed from storage later, so a retry uploading to the same place could lose
+   * its file to that removal.
+   */
+  renewEditAttachmentIds: (messageId: Id<"messages">) => void;
   /** Takes the files of chips removed from the edit box out of the edit's tray. */
   removeEditChipAttachments: (chips: ReadonlyArray<Token>) => void;
 
@@ -99,6 +108,23 @@ export const useChatStore = create<ChatStore>()(
           },
         });
         removeComposerChips(EDIT_COMPOSER_ID, UPLOAD_TOKEN_TYPE, [id]);
+      },
+      renewEditAttachmentIds: (messageId) => {
+        const { editMessage } = get();
+        if (!editMessage || editMessage._id !== messageId || editMessage.attachments.length === 0) return;
+
+        const idByUploadId = new Map(editMessage.attachments.map((attachment) => [attachment.id, uuidv4()]));
+        set({
+          editMessage: {
+            ...editMessage,
+            input: renameUploadChips(editMessage.input, idByUploadId),
+            attachments: editMessage.attachments.map((attachment) => ({
+              id: idByUploadId.get(attachment.id) ?? attachment.id,
+              file: attachment.file,
+              type: attachment.type,
+            })),
+          },
+        });
       },
       removeEditExistingAttachment: (id) => {
         const { editMessage } = get();

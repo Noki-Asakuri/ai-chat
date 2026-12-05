@@ -203,12 +203,14 @@ function chipElement(index: number): Element {
   return { type: "element", tagName: "span", properties: { dataMessageChip: index }, children: [] };
 }
 
+// Older hast types allow numbers in a class list, newer ones only strings; this takes either.
+function isMathClassName(name: string | number): boolean {
+  return name === "language-math" || String(name).startsWith("math-");
+}
+
 function isMath(element: Element): boolean {
   const className = element.properties.className;
-  return (
-    Array.isArray(className) &&
-    className.some((name) => name === "language-math" || String(name).startsWith("math-"))
-  );
+  return Array.isArray(className) && className.some(isMathClassName);
 }
 
 /**
@@ -271,10 +273,10 @@ function splitByChips(text: string, chips: ReadonlyArray<MessageChip>): Array<Ha
 function ChipView({ chip }: { chip: MessageChip }) {
   const { attachments, imageIndexById } = use(MessageAttachmentsContext);
 
-  // A file still uploading as its message is sent, previewed from the local file in this tab. One
-  // that failed to upload reads as its name, as for any file not sent.
+  // A file uploading or sent from this tab, previewed from its local file. One that failed or was
+  // stopped reads as its name, as for any file not sent.
   const held = useSendingUpload(chip.type === UPLOAD_TOKEN_TYPE ? chip.value : undefined);
-  const upload = held?.status === "failed" ? undefined : held?.upload;
+  const upload = held?.status === "uploading" || held?.status === "sent" ? held.upload : undefined;
   if (upload) {
     return (
       <span

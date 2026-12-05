@@ -50,6 +50,7 @@ import {
   isAbortError,
   throwIfChatResponseError,
 } from "./chat-errors";
+import { endUnsentTurn } from "./end-unsent-turn";
 import { useSyncThreadModelConfig } from "./sync-thread-model-config";
 
 // Chats with a send that is still starting: waiting for its profile, or creating its thread and
@@ -241,20 +242,21 @@ export function useSendChatMessage() {
         attachments: referencedAttachments.map((attachment) => attachment.attachmentId),
       };
 
+      const assistantMetadata = {
+        model: { request: model, response: null },
+        finishReason: null,
+        timeToFirstTokenMs: 0,
+        usages: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
+        durations: { request: 0, reasoning: 0, text: 0 },
+        modelParams: requestModelParams,
+      } satisfies CreateMessage["metadata"];
       const assistantMessage: CreateMessage = {
         messageId: crypto.randomUUID(),
         role: "assistant",
         status: "pending",
         parts: [],
         attachments: [],
-        metadata: {
-          model: { request: model, response: null },
-          finishReason: null,
-          timeToFirstTokenMs: 0,
-          usages: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
-          durations: { request: 0, reasoning: 0, text: 0 },
-          modelParams: requestModelParams,
-        },
+        metadata: assistantMetadata,
       };
 
       const heldUploads = holdSendingUploads(userMessage.messageId, attachments);
@@ -284,6 +286,7 @@ export function useSendChatMessage() {
         threadId,
         abortController,
         assistantMessageId,
+        assistantMetadata,
         userMessage,
         requestModelParams,
         referencedAttachments,
@@ -302,6 +305,7 @@ export function useSendChatMessage() {
     const {
       abortController,
       assistantMessageId,
+      assistantMetadata,
       userMessage,
       requestModelParams,
       referencedAttachments,
@@ -310,20 +314,40 @@ export function useSendChatMessage() {
     threadId = started.threadId;
 
     const sentThreadId = started.threadId;
-    const requestParts = await linkSentUploads({
-      displayText,
-      referencedAttachments,
-      uploads: attachments,
-      upload: (uploads) => uploadUserAttachment(uploads, sentThreadId, heldUploads.setProgress),
-      save: async ({ parts, attachmentIds }) => {
-        await convexClient.mutation(api.functions.messages.addAttachmentsToMessage, {
-          messageId: userMessage.messageId,
-          parts,
-          attachmentIds,
-        });
-      },
-      hold: heldUploads,
+    const [requestParts, uploadError] = await tryCatch(
+      linkSentUploads({
+        displayText,
+        referencedAttachments,
+        uploads: attachments,
+        upload: (uploads) =>
+          uploadUserAttachment(uploads, sentThreadId, {
+            onProgress: heldUploads.setProgress,
+            signal: abortController.signal,
+          }),
+        save: async ({ parts, attachmentIds }) => {
+          await convexClient.mutation(api.functions.messages.addAttachmentsToMessage, {
+            messageId: userMessage.messageId,
+            parts,
+            attachmentIds,
+          });
+        },
+        discard: async (attachmentIds) => {
+          await convexClient.mutation(api.functions.attachments.deleteAttachments, { attachmentIds });
+        },
+        hold: heldUploads,
+      }),
+    );
+
+    const turnEnded = await endUnsentTurn({
+      convexClient,
+      threadId: sentThreadId,
+      assistantMessageId,
+      metadata: assistantMetadata,
+      abortController,
+      error: uploadError,
+      feedback: { soundEnabled: notificationSound, desktopEnabled: desktopNotification },
     });
+    if (turnEnded || !requestParts) return;
 
     const messages = convertToUIChatMessages(messagesHistory);
     messages.push({ role: "user", id: userMessage.messageId, parts: requestParts });

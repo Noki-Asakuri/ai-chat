@@ -4,7 +4,9 @@ import { FileTextIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ImageLightboxProvider, ImageLightboxTrigger } from "@/components/image-lightbox";
+import { Progress } from "@/components/ui/progress";
 import { buildAttachmentUrl } from "@/lib/assets/urls";
+import { useSendingUpload } from "@/lib/chat/sending-uploads";
 import { chatStoreActions, useChatStore } from "@/lib/store/chat-store";
 import type { UserAttachment } from "@/lib/types";
 import { cn, format } from "@/lib/utils";
@@ -137,6 +139,7 @@ function ChatEditAttachmentPreviews({
               url={attachment.url}
               isImage={isImage}
               imageIndex={imageIndex}
+              uploadId={attachment.id}
               onRemove={() => chatStoreActions.removeEditAttachment(attachment.id)}
             />
           );
@@ -152,10 +155,15 @@ type AttachmentPillProps = {
   url: string;
   isImage: boolean;
   imageIndex: number;
+  /** The tray id of a file added in the edit, whose upload progress shows while the edit is saved. */
+  uploadId?: string;
   onRemove: () => void;
 };
 
-function AttachmentPill({ name, size, url, isImage, imageIndex, onRemove }: AttachmentPillProps) {
+function AttachmentPill({ name, size, url, isImage, imageIndex, uploadId, onRemove }: AttachmentPillProps) {
+  const held = useSendingUpload(uploadId);
+  const uploading = held?.status === "uploading";
+
   return (
     <div className="group relative flex shrink-0 items-center gap-2.5 rounded-xl bg-foreground/5 py-1.5 pr-3 pl-1.5 transition-colors hover:bg-foreground/8">
       {isImage && imageIndex >= 0 ? (
@@ -180,7 +188,15 @@ function AttachmentPill({ name, size, url, isImage, imageIndex, onRemove }: Atta
 
       <div className="min-w-0">
         <p className={cn("max-w-[18ch] truncate text-xs leading-tight")}>{name}</p>
-        <p className="text-2xs text-muted-foreground">{format.size(size)}</p>
+        {uploading ? (
+          <Progress
+            value={Math.round((held.progress ?? 0) * 100)}
+            aria-label={`Uploading ${name}`}
+            className="mt-1.5 w-16"
+          />
+        ) : (
+          <p className="text-2xs text-muted-foreground">{format.size(size)}</p>
+        )}
       </div>
     </div>
   );

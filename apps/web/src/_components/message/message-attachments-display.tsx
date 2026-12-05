@@ -1,6 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- A message may contain repeated attachment URLs. */
 import type { FileUIPart } from "@ai-chat/shared/chat/ui";
-import { BotIcon, CircleAlertIcon, FileTextIcon, ImageOffIcon } from "lucide-react";
+import { BotIcon, CircleAlertIcon, CircleSlashIcon, FileTextIcon, ImageOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LocalImagePreview } from "../chat-textarea/token-chip";
@@ -152,18 +152,23 @@ export function usePendingUploads(message: Pick<ChatMessage, "messageId" | "atta
 
 const attachmentTileClassName = "relative size-28 shrink-0 overflow-hidden rounded-xl border sm:size-40";
 
-/** A file of the message still uploading, or that failed to, previewed from the local file. */
+/**
+ * A file of the message still uploading, or not sent with it, previewed from the local file. One
+ * that failed reads "Upload failed"; one that wasn't sent because the send was stopped, or another
+ * file failed, reads "Not sent", without the failure's alarm.
+ */
 function PendingUploadTile({ entry }: { entry: SendingUpload }) {
   const { upload, status, progress } = entry;
   const name = upload.file.name;
   const failed = status === "failed";
+  const cancelled = status === "cancelled";
   const uploading = status === "uploading";
 
   return (
     <div
       data-slot="message-pending-attachment"
       data-status={status}
-      title={failed ? `${name} wasn't uploaded` : name}
+      title={failed ? `${name} wasn't uploaded` : cancelled ? `${name} wasn't sent` : name}
       className={cn(attachmentTileClassName, "bg-muted/40", failed && "border-destructive/60")}
     >
       {upload.type === "image" ? (
@@ -172,7 +177,7 @@ function PendingUploadTile({ entry }: { entry: SendingUpload }) {
           className={cn(
             "size-full transition-opacity duration-200",
             uploading && "opacity-70",
-            failed && "opacity-40 grayscale",
+            (failed || cancelled) && "opacity-40 grayscale",
           )}
         />
       ) : (
@@ -196,6 +201,13 @@ function PendingUploadTile({ entry }: { entry: SendingUpload }) {
         <output className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-background/60 px-2 text-center text-xs font-medium text-destructive">
           <CircleAlertIcon aria-hidden="true" className="size-5" />
           Upload failed
+        </output>
+      )}
+
+      {cancelled && (
+        <output className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-background/60 px-2 text-center text-xs font-medium text-muted-foreground">
+          <CircleSlashIcon aria-hidden="true" className="size-5" />
+          Not sent
         </output>
       )}
     </div>
