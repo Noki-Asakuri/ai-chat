@@ -375,21 +375,26 @@ function listFileNames(names: ReadonlyArray<string>): string {
 }
 
 /**
- * Escapes what Markdown reads as formatting, math included, so a file's name shows as typed in a
- * rendered error. Character references, not backslashes: the renderer reads `\(` and `\[` as math.
+ * A file's name as inline code, so a rendered error shows it as typed: Markdown, math and character
+ * references aren't read inside a code span, and copied, the error still reads plainly. The fence
+ * is longer than any run of backticks in the name, and padded when the name starts or ends with one.
  */
-function escapeMarkdown(text: string): string {
-  return text.replaceAll(/[\\`*_{}[\]()<>#+\-.!|~$&]/g, (character) => `&#${character.codePointAt(0)};`);
+function inlineCode(text: string): string {
+  const longestRun = Math.max(0, ...Array.from(text.matchAll(/`+/g), (match) => match[0].length));
+  const fence = "`".repeat(longestRun + 1);
+  const padding = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${fence}${padding}${text}${padding}${fence}`;
 }
 
 /**
  * Why a message wasn't sent when its files couldn't be. As `markdown`, for the error its reply
- * shows, file names are escaped so they show as typed; as `text`, for a toast, they're left as is.
+ * shows, file names are set as inline code so they show as typed; as `text`, for a toast, they're
+ * left as is.
  */
 export function getUploadFailureMessage(error: Error, output: "markdown" | "text"): string {
   if (error instanceof AttachmentUploadError) {
     const name = (upload: UserAttachment) =>
-      output === "markdown" ? escapeMarkdown(upload.file.name) : upload.file.name;
+      output === "markdown" ? inlineCode(upload.file.name) : upload.file.name;
     const names = listFileNames(error.failedUploads.map(name));
     const subject = error.failedUploads.length === 1 ? "the file" : "the files";
     return `Couldn't upload ${names}, so this message wasn't sent. Edit it to add ${subject} again.`;

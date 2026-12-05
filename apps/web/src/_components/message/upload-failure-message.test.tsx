@@ -14,6 +14,7 @@ describe("an upload failure in a reply", () => {
       "[c](d).pdf",
       String.raw`a&amp;b \(x\) &#36;.pdf`,
       "`code` *b* #1 ~x~ <i>.pdf",
+      "a ``b`` c`",
     ];
 
     for (const name of names) {

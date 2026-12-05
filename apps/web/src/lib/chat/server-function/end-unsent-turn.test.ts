@@ -109,7 +109,7 @@ describe("endUnsentTurn", () => {
         args: {
           messageId: assistantMessageId,
           error:
-            "Couldn't upload notes&#95;v2&#46;pdf, so this message wasn't sent. Edit it to add the file again.",
+            "Couldn't upload `notes_v2.pdf`, so this message wasn't sent. Edit it to add the file again.",
           metadata: { model: metadata.model, modelParams: metadata.modelParams },
         },
       },

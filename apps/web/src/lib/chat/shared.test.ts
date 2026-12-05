@@ -373,7 +373,7 @@ describe("linkSentUploads", () => {
 const namedFile = (name: string): UserAttachment => ({ id: name, file: new File(["x"], name), type: "pdf" });
 
 describe("getUploadFailureMessage", () => {
-  test("names the files that failed, escaped for the reply's Markdown and plain for a toast", () => {
+  test("names the files that failed, as inline code for the reply's Markdown and plain for a toast", () => {
     const error = new AttachmentUploadError([namedFile("a_b*.pdf"), namedFile("[c](d).pdf")]);
 
     expect(error.message).toBe("Couldn't upload a_b*.pdf and [c](d).pdf.");
@@ -381,8 +381,11 @@ describe("getUploadFailureMessage", () => {
       "Couldn't upload a_b*.pdf and [c](d).pdf, so this message wasn't sent. Edit it to add the files again.",
     );
     expect(getUploadFailureMessage(error, "markdown")).toBe(
-      "Couldn't upload a&#95;b&#42;&#46;pdf and &#91;c&#93;&#40;d&#41;&#46;pdf, so this message wasn't sent. Edit it to add the files again.",
+      "Couldn't upload `a_b*.pdf` and `[c](d).pdf`, so this message wasn't sent. Edit it to add the files again.",
     );
+    // A name with backticks gets a longer fence, padded where the name starts or ends with one.
+    const ticks = new AttachmentUploadError([namedFile("a `b` c`")]);
+    expect(getUploadFailureMessage(ticks, "markdown")).toStartWith("Couldn't upload `` a `b` c` ``, so");
   });
 
   test("says what went wrong when the files uploaded but couldn't be saved with the message", () => {

@@ -100,6 +100,21 @@ describe("MessageUserText", () => {
     }
   });
 
+  test("turns a shown chip into its name when its upload is stopped", () => {
+    const file = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    const hold = holdSendingUploads("m6", [{ id: "u6", file, type: "pdf" }]);
+    const { container, unmount } = renderText("Read [@notes.pdf](upload:u6)");
+    try {
+      act(() => hold.markCancelled());
+
+      expect(container.querySelector('[data-slot="message-token"]')?.className).toBe("");
+      expect(container.textContent).toBe("Read notes.pdf");
+    } finally {
+      unmount();
+      hold.release();
+    }
+  });
+
   test("shows file tokens as chips inline with the text", () => {
     const { container } = renderText("What is [@cat\\_1.webp](file:attachment_cat) doing?");
     const chip = container.querySelector('[data-slot="message-token"][data-token-type="file"]');
