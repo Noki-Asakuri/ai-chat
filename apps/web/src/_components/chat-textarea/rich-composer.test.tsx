@@ -138,7 +138,13 @@ function pdfUpload(id: string, name: string, bytes: number): Upload {
 }
 
 function renderComposer(
-  options: { pref?: "enter" | "ctrlEnter"; input?: string; uploads?: ReadonlyArray<Upload> } = {},
+  options: {
+    pref?: "enter" | "ctrlEnter";
+    input?: string;
+    uploads?: ReadonlyArray<Upload>;
+    compact?: boolean;
+    collapsed?: boolean;
+  } = {},
 ) {
   const store = createConfigStore({ model: fileModel, pref: options.pref ?? "enter" });
   const queryClient = new QueryClient();
@@ -161,6 +167,8 @@ function renderComposer(
             handleAddAttachments={() => {}}
             onConfirm={onConfirm}
             enableCommands
+            compact={options.compact}
+            collapsed={options.collapsed}
           />
         </ConfigStoreContext.Provider>
       </QueryClientProvider>
@@ -182,7 +190,61 @@ beforeEach(() => {
   syncCalls.length = 0;
 });
 
+function mockScreenWidth(narrow: boolean) {
+  return spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      // SAFETY: the composer only reads `matches` and subscribes with addEventListener.
+      ({
+        matches: narrow,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
+function modelName(): string {
+  const data = tryGetModelData(fileModel);
+  return data ? (data.display.unique ?? data.display.name) : "";
+}
+
 describe("RichComposer", () => {
+  describe("placeholder", () => {
+    test("names the model while the phone composer is collapsed", () => {
+      const media = mockScreenWidth(true);
+      try {
+        renderComposer({ compact: true, collapsed: true });
+        expect(editor().getAttribute("aria-placeholder")).toBe(`Message ${modelName()}`);
+      } finally {
+        media.mockRestore();
+      }
+    });
+
+    test("lists the commands once the phone composer expands", () => {
+      const media = mockScreenWidth(true);
+      try {
+        renderComposer({ compact: true, collapsed: false });
+        expect(editor().getAttribute("aria-placeholder")).toBe("Message, / commands, @ files");
+      } finally {
+        media.mockRestore();
+      }
+    });
+
+    test("keeps the full hint on wider screens even when collapsed", () => {
+      const media = mockScreenWidth(false);
+      try {
+        renderComposer({ compact: true, collapsed: true });
+        expect(editor().getAttribute("aria-placeholder")).toContain("/ for commands");
+      } finally {
+        media.mockRestore();
+      }
+    });
+  });
+
   test("is a named multiline textbox that reports plain text", async () => {
     const user = userEvent.setup();
     const { state } = renderComposer();

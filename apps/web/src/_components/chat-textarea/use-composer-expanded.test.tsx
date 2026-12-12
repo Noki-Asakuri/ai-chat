@@ -5,6 +5,7 @@ const { act, fireEvent, render, screen, waitFor } = await import("@testing-libra
 const { useChatStore } = await import("@/lib/store/chat-store");
 const { keepComposerFocus } = await import("./keep-composer-focus");
 const { useComposerExpanded } = await import("./use-composer-expanded");
+const { useState } = await import("react");
 
 function Harness() {
   const { ref, expanded, onFocusCapture, onBlurCapture } = useComposerExpanded();
@@ -23,9 +24,21 @@ function Harness() {
           Send
         </button>
         <input type="file" aria-label="Attach" />
+        <ModelButton />
       </div>
       <button type="button">Outside</button>
+      <input aria-label="Search models" />
     </>
+  );
+}
+
+/** Stands in for the model picker: its popup lives outside the composer, like a portal. */
+function ModelButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      Model
+    </button>
   );
 }
 
@@ -108,5 +121,40 @@ describe("useComposerExpanded", () => {
 
     expect(composer.dataset.expanded).toBe("false");
     expect(document.activeElement).not.toBe(editor);
+  });
+
+  test("opening the model picker from the collapsed row leaves it collapsed", async () => {
+    const { composer, editor } = setup();
+    const model = screen.getByRole("button", { name: "Model" });
+    const search = screen.getByLabelText("Search models");
+
+    act(() => model.focus());
+    fireEvent.click(model);
+    // The picker moves focus to its search box, outside the composer.
+    act(() => search.focus());
+    fireEvent.blur(model, { relatedTarget: search });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(composer.dataset.expanded).toBe("false");
+    expect(document.activeElement).not.toBe(editor);
+  });
+
+  test("keeps its layout while the model picker is open", async () => {
+    const { composer, editor } = setup();
+    const model = screen.getByRole("button", { name: "Model" });
+    const search = screen.getByLabelText("Search models");
+    act(() => editor.focus());
+
+    fireEvent.click(model);
+    act(() => search.focus());
+    fireEvent.blur(editor, { relatedTarget: search });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(composer.dataset.expanded).toBe("true");
+
+    // Closing it with focus still outside lets the empty composer collapse.
+    fireEvent.click(model);
+    fireEvent.blur(search, { relatedTarget: null });
+    focusOutside(editor, screen.getByRole("button", { name: "Outside" }));
+    await waitFor(() => expect(composer.dataset.expanded).toBe("false"));
   });
 });

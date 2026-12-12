@@ -62,8 +62,9 @@ export function ChatTextarea() {
 
           {/*
            * On phones the composer has two states. Collapsed (empty, not focused) it is one row:
-           * attach, a one-line input and send. Expanded, the input takes the full width and attach,
-           * tools, model picker and send move to a row below. Only the flex order changes, so the
+           * attach, the model picker as just its icon, a one-line input that names the model, and send.
+           * Expanded, the input takes the full width and attach, tools, model picker and send move to a
+           * row below. Only the flex order changes, so the
            * input is never remounted and keeps focus. Wider screens always use the expanded layout.
            */}
           <div
@@ -74,19 +75,20 @@ export function ChatTextarea() {
             onFocusCapture={onFocusCapture}
             onBlurCapture={onBlurCapture}
           >
-            <div className="order-1 min-w-0 basis-full px-2 group-data-[expanded=false]/composer:max-sm:order-2 group-data-[expanded=false]/composer:max-sm:flex-1 group-data-[expanded=false]/composer:max-sm:basis-0 group-data-[expanded=false]/composer:max-sm:px-1">
-              <InputChatTextArea />
+            <div className="order-1 min-w-0 basis-full px-2 group-data-[expanded=false]/composer:max-sm:order-3 group-data-[expanded=false]/composer:max-sm:flex-1 group-data-[expanded=false]/composer:max-sm:basis-0 group-data-[expanded=false]/composer:max-sm:px-1">
+              <InputChatTextArea collapsed={!expanded} />
             </div>
 
             <ChatAttachmentsButton className="order-2 group-data-[expanded=false]/composer:max-sm:order-1" />
 
             <MobileChatToolsMenu className="order-3 group-data-[expanded=false]/composer:max-sm:hidden" />
 
-            <div className="order-4 flex min-w-0 flex-1 group-data-[expanded=false]/composer:max-sm:hidden">
+            {/* On phones only the model picker shows here; the other controls live in the tools menu. */}
+            <div className="order-4 flex min-w-0 flex-1 group-data-[expanded=false]/composer:max-sm:order-2 group-data-[expanded=false]/composer:max-sm:flex-none">
               <ChatActionButtons />
             </div>
 
-            <div className="order-5 group-data-[expanded=false]/composer:max-sm:order-3">
+            <div className="order-5 group-data-[expanded=false]/composer:max-sm:order-4">
               <ChatSendButton />
             </div>
           </div>
@@ -136,7 +138,7 @@ function SettledThreadNotice() {
   );
 }
 
-function InputChatTextArea() {
+function InputChatTextArea({ collapsed }: { collapsed: boolean }) {
   const input = useChatStore((state) => state.input);
   const uploads = useChatStore((state) => state.attachments);
   const model = useConfigStore((state) => state.model);
@@ -170,6 +172,7 @@ function InputChatTextArea() {
       onConfirm={sendChatRequest}
       enableCommands
       compact
+      collapsed={collapsed}
     />
   );
 }
