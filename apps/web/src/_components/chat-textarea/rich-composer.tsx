@@ -95,6 +95,11 @@ export type RichComposerProps = {
   disabled?: boolean;
   enableCommands?: boolean;
   compact?: boolean;
+  /**
+   * Whether the phone composer is in its one-row state, where the model picker shows only its icon.
+   * The placeholder then names the model instead of listing the commands.
+   */
+  collapsed?: boolean;
   className?: string;
 };
 
@@ -111,6 +116,7 @@ export function RichComposer({
   disabled,
   enableCommands = false,
   compact = false,
+  collapsed = false,
   className,
 }: RichComposerProps) {
   const convexClient = useConvex();
@@ -279,6 +285,7 @@ export function RichComposer({
             commands: enableCommands,
             files: acceptedTypes !== null,
             short: compact && isNarrowScreen,
+            modelName: collapsed ? getModelName(model) : undefined,
           })}
           spellCheck
           // The editor stays empty until an input method commits its text, so mark composition
@@ -591,16 +598,24 @@ function useIsNarrowScreen(): boolean {
   );
 }
 
+function getModelName(model: string): string | undefined {
+  const data = tryGetModelData(model);
+  return data ? (data.display.unique ?? data.display.name) : undefined;
+}
+
 function getPlaceholder({
   commands,
   files,
   short,
+  modelName,
 }: {
   commands: boolean;
   files: boolean;
   short: boolean;
+  modelName?: string;
 }): string {
   if (short) {
+    if (modelName) return `Message ${modelName}`;
     if (commands && files) return "Message, / commands, @ files";
     if (commands) return "Message, / for commands";
     if (files) return "Message, @ for files";

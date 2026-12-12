@@ -53,6 +53,8 @@ type ModelSelectorProps = {
   className?: string;
   disabled?: boolean;
   textOnly?: boolean;
+  /** Classes for the model name and chevron, so a caller can show just the provider icon. */
+  labelClassName?: string;
 };
 
 type PickerSectionKey = "all" | "favorites" | Provider;
@@ -118,20 +120,22 @@ function swallow(event: Event) {
   event.stopPropagation();
 }
 
-function renderTriggerValue(nextValue: string) {
+function renderTriggerValue(nextValue: string, labelClassName?: string) {
   const modelData = tryGetModelData(nextValue);
   if (!modelData) {
     return (
       <div className="flex min-w-0 items-center gap-2">
         <Icons.unknown className="size-4 shrink-0" />
-        <span className="min-w-0 truncate">Unknown model</span>
+        <span className={cn("min-w-0 truncate", labelClassName)}>Unknown model</span>
       </div>
     );
   }
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Icons.provider provider={modelData.provider} className="size-4 shrink-0" />
-      <span className="min-w-0 truncate">{modelData.display.unique ?? modelData.display.name}</span>
+      <span className={cn("min-w-0 truncate", labelClassName)}>
+        {modelData.display.unique ?? modelData.display.name}
+      </span>
     </div>
   );
 }
@@ -205,6 +209,7 @@ function ModelSelectorBase({
   className,
   disabled,
   textOnly,
+  labelClassName,
 }: ModelSelectorProps) {
   const [selectedSection, setSelectedSection] = useState<PickerSectionKey>("all");
   const [isSavingFavorites, setIsSavingFavorites] = useState(false);
@@ -466,8 +471,11 @@ function ModelSelectorBase({
           className,
         )}
       >
-        {renderTriggerValue(selectedModel)}
-        <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        {renderTriggerValue(selectedModel, labelClassName)}
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={cn("size-3.5 shrink-0 text-muted-foreground", labelClassName)}
+        />
       </ComboboxTrigger>
 
       <ComboboxContent
@@ -606,7 +614,9 @@ export function ChatModelSelector() {
       value={storeModel}
       onChange={changeChatModel}
       triggerId="button-chat-model-selector-trigger"
-      className="min-w-15 shrink sm:shrink-0"
+      // In the phone composer's one-row state only the provider icon shows; the input's placeholder names the model.
+      className="min-w-15 shrink group-data-[expanded=false]/composer:max-sm:size-8 group-data-[expanded=false]/composer:max-sm:min-w-0 group-data-[expanded=false]/composer:max-sm:justify-center group-data-[expanded=false]/composer:max-sm:px-0 sm:shrink-0"
+      labelClassName="group-data-[expanded=false]/composer:max-sm:hidden"
     />
   );
 }
