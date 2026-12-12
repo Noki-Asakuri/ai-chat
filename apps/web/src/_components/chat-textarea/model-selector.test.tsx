@@ -5,6 +5,7 @@ setDefaultTimeout(20_000);
 
 // The DOM must exist before Testing Library loads: it binds `screen` to the document when first evaluated.
 await import("@/test/dom");
+const { flushSync } = await import("react-dom");
 const { act, render, screen, waitFor, within } = await import("@testing-library/react");
 const { default: userEvent } = await import("@testing-library/user-event");
 
@@ -37,12 +38,13 @@ const labelOf = (id: string) => {
 function renderSelector(options: { favorites?: string[] } = {}) {
   const store = createConfigStore({ model: firstId, favoriteModels: options.favorites ?? [] });
   const onChange = mock((_id: string) => {});
-  const view = render(
+  const selector = (value: string) => (
     <ConfigStoreContext.Provider value={store}>
-      <ModelSelector value={firstId!} onChange={onChange} />
-    </ConfigStoreContext.Provider>,
+      <ModelSelector value={value} onChange={onChange} />
+    </ConfigStoreContext.Provider>
   );
-  return { ...view, store, onChange };
+  const view = render(selector(firstId!));
+  return { ...view, store, onChange, selector };
 }
 
 // Compare names, not elements: a failing toBe on DOM nodes makes Bun serialize the whole happy-dom graph and hang.
@@ -252,7 +254,9 @@ describe("ModelSelector", () => {
   });
 
   test("an agent can find the picker and choose a model", async () => {
-    const { onChange } = renderSelector();
+    const { onChange, rerender, selector } = renderSelector();
+    // The agent checks the value before React's async act flushes batched updates.
+    onChange.mockImplementation((id) => flushSync(() => rerender(selector(id))));
 
     const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
     for (const entry of components) {

@@ -494,7 +494,7 @@ function ModelSelectorBase({
         className={cn(
           "z-50 m-0 flex w-[min(28rem,calc(100vw-1rem))] flex-col overflow-hidden p-0",
           "rounded-lg border border-border bg-card text-card-foreground shadow-md ring-1 ring-foreground/8",
-          "origin-(--transform-origin) duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "origin-(--transform-origin) transition-[scale,opacity] duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0",
         )}
       >
         <div className="border-b border-border px-3 py-2.5">
