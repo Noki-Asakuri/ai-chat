@@ -493,4 +493,21 @@ export const openai = {
       },
     },
   },
+
+  "openai/gpt-6.3-astra": {
+    addedAt: "2026-12-11",
+    display: { name: "GPT 6.3 Astra" },
+    id: "openai/gpt-6.3-astra",
+    provider: "openai",
+    modalities: { input: ["image", "pdf", "text"], output: ["text"] },
+    capabilities: {
+      imageGeneration: true,
+      toolCalling: true,
+      reasoning: {
+        type: "selectable",
+        defaultLevel: "medium",
+        levels: ["low", "medium", "high", "xhigh", "max"],
+      },
+    },
+  },
 } satisfies Record<ModelIdKey, ModelData>;
