@@ -215,10 +215,14 @@
       color: var(--typeset-muted);
     }
 
-    /* GFM task lists. */
+    /* GFM task lists. Streamdown puts Tailwind's `list-disc` utility on every <ul>, and the
+       utilities layer beats this one, so the marker is also cleared on the item itself. */
     &:where(ul.contains-task-list) {
       list-style-type: none;
       padding-inline-start: 0.25em;
+    }
+    &:where(li.task-list-item) {
+      list-style-type: none;
     }
     &:where(li.task-list-item > input[type="checkbox"]) {
       margin-inline-end: 0.5em;
