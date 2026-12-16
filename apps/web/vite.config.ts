@@ -17,6 +17,20 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   // Load Highlights' self-contained Wasm module directly instead of prebundling it.
   optimizeDeps: { exclude: ["@pierre/highlights"] },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          // Inlining needs this set explicitly; nothing outside the bundle uses the entry's exports.
+          preserveEntrySignatures: false,
+          output: {
+            // Copy small common chunks into the chunks that use them to save JS requests.
+            codeSplitting: { inlineChunks: { maxSize: 64 * 1024, maxDuplicatedSize: 32 * 1024 } },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     devtools({ consolePiping: { levels: ["log"] } }),
     tanstackStart({ srcDirectory: "src", router: { routesDirectory: "app" } }),
