@@ -68,13 +68,19 @@ describe("ThemeCard custom accent", () => {
     expect(root.dataset.accentPreview).toBeUndefined();
   });
 
-  test("a hue key step saves the new color", async () => {
+  test("a held hue key saves the new color once, when the key comes up", async () => {
     const { onAccentChange } = await openPicker("#ff0000");
     const hue = screen
       .getAllByRole("slider")
       .find((thumb) => thumb.closest('[data-slot="color-picker-slider"]'))!;
 
-    await interact(() => fireEvent.keyDown(hue, { key: "ArrowRight" }));
+    await interact(() => {
+      fireEvent.keyDown(hue, { key: "ArrowRight" });
+      fireEvent.keyDown(hue, { key: "ArrowRight", repeat: true });
+    });
+    expect(onAccentChange).not.toHaveBeenCalled();
+
+    await interact(() => fireEvent.keyUp(hue, { key: "ArrowRight" }));
 
     expect(onAccentChange).toHaveBeenCalledTimes(1);
     const saved = onAccentChange.mock.calls[0]![0]!;

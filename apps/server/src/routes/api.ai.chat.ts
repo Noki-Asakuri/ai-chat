@@ -2,6 +2,7 @@ import { api } from "@ai-chat/backend/convex/_generated/api";
 
 import { APICallError, createUIMessageStreamResponse, toUIMessageStream } from "ai";
 import { Hono } from "hono";
+import type { JSONValue } from "hono/utils/types";
 
 import { authenticate } from "@/middlewares/workos-authenticate";
 
@@ -100,7 +101,7 @@ chatRouter.post("/chat", async function (ctx) {
 
   const userId = auth.userId;
 
-  const requestBody = await ctx.req.json();
+  const requestBody = await ctx.req.json<JSONValue>();
   const validateResult = await validateRequestBody(requestBody);
 
   if (validateResult.isErr()) {

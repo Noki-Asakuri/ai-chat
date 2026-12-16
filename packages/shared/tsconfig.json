@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["dom", "dom.iterable", "ES2022"]
+    "lib": ["dom", "dom.iterable", "ES2022", "ES2023.Array"]
   },
   "exclude": ["node_modules"],
   "include": ["src"]

@@ -145,7 +145,6 @@ export function ThreadItem({ thread, now }: ThreadItemProps) {
     <Link
       preload={isRecentlyCreated || thread.pinned ? "viewport" : "intent"}
       preloadDelay={100}
-      preloadIntentProximity={60}
       title={thread.title}
       to="/threads/$threadId"
       params={{ threadId: toUUID(thread._id) }}
