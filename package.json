@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -34,7 +34,7 @@
     },
     "tooling": {
       "@oxlint/plugins": "1.98.0",
-      "@types/bun": "1.4.5",
+      "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
       "@typescript/native-preview": "7.0.0-dev.20260707.2",
       "oxlint": "^1.98.0",

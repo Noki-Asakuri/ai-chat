@@ -115,14 +115,16 @@ function encryptionFactory() {
   return sessionEncryption;
 }
 
+function sessionStorageFactory(authConfig: ConstructorParameters<typeof HonoCookieSessionStorage>[0]) {
+  return new HonoCookieSessionStorage(authConfig);
+}
+
 function createHonoAuthService() {
   const config = getAuthSessionConfig();
   configure(config);
 
   return createAuthService<AuthRequest, Response | undefined>({
-    sessionStorageFactory: function sessionStorageFactory(authConfig) {
-      return new HonoCookieSessionStorage(authConfig);
-    },
+    sessionStorageFactory,
     encryptionFactory,
   });
 }
@@ -150,14 +152,28 @@ function toAuthSession(auth: AuthenticatedAuthResult): Session {
   };
 }
 
+function mapDecodeError(cause: unknown) {
+  return new WorkOSAuthError({ operation: "decode access token", cause });
+}
+
+function mapWithAuthError(cause: unknown) {
+  return new WorkOSAuthError({ operation: "withAuth", cause });
+}
+
+function mapRefreshSessionError(cause: unknown) {
+  return new WorkOSAuthError({ operation: "refreshSession", cause });
+}
+
+function clearSession() {
+  return authService.clearSession(undefined);
+}
+
 function isTokenExpiringSoon(accessToken: string): boolean {
   const claimsResult = Result.try({
     try: function decodeAccessToken() {
       return decodeJwt<BaseTokenClaims>(accessToken);
     },
-    catch: function mapDecodeError(cause) {
-      return new WorkOSAuthError({ operation: "decode access token", cause });
-    },
+    catch: mapDecodeError,
   });
 
   if (Result.isError(claimsResult)) return true;
@@ -190,9 +206,7 @@ async function buildSessionSaveHeaderResult(
 
 async function buildClearSessionHeaderResult(): Promise<BetterResult<string | null, SessionHeaderError>> {
   const clearedResult = await Result.tryPromise({
-    try: function clearSession() {
-      return authService.clearSession(undefined);
-    },
+    try: clearSession,
     catch: function mapClearSessionError(cause) {
       return new SessionHeaderError({ operation: "clear", cause });
     },
@@ -218,9 +232,7 @@ async function getAuthenticatedRequestResult(request: Request): Promise<
     try: function withAuth() {
       return authService.withAuth(request);
     },
-    catch: function mapWithAuthError(cause) {
-      return new WorkOSAuthError({ operation: "withAuth", cause });
-    },
+    catch: mapWithAuthError,
   });
 
   if (Result.isError(authResult)) {
@@ -261,9 +273,7 @@ async function refreshAccessTokenResult(
     try: function refreshSession() {
       return authService.refreshSession(session);
     },
-    catch: function mapRefreshSessionError(cause) {
-      return new WorkOSAuthError({ operation: "refreshSession", cause });
-    },
+    catch: mapRefreshSessionError,
   });
 
   if (Result.isError(refreshedResult)) {

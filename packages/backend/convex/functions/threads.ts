@@ -909,7 +909,7 @@ export const autoSettleInactiveThreadsForUser = internalMutation({
         thread.updatedAt <= inactiveBefore &&
         thread.settled !== true &&
         // Pinned threads are only settled when the user does it by hand.
-        thread.pinned !== true &&
+        !thread.pinned &&
         (thread.status === "complete" || thread.status === "error")
       ) {
         await ctx.db.patch(thread._id, { settled: true });
