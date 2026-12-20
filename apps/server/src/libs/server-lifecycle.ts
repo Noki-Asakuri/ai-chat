@@ -24,7 +24,7 @@ let activeRequests = 0;
 
 async function getCommitSha(): Promise<string> {
   const envSha = process.env.GIT_COMMIT_SHA || process.env.COMMIT_SHA;
-  if (envSha && envSha.length > 0) return envSha;
+  if (envSha && envSha.length > 0) return envSha.slice(0, 5);
 
   const result = await Result.tryPromise(async () => Bun.$`git rev-parse --short=12 HEAD`.text());
   return result.match({ ok: (sha) => sha.trim().slice(0, 5), err: () => "unknown" });

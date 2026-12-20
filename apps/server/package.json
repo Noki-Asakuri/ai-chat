@@ -37,7 +37,8 @@
   },
   "scripts": {
     "dev": "bun run --watch src/server.ts",
-    "start": "bun run src/server.ts",
+    "build": "bun build src/server.ts --target=bun --format=esm --minify --keep-names --sourcemap=linked --outfile .output/server.js",
+    "start": "bun .output/server.js",
     "lint": "oxlint --config ../../.oxlintrc.json --type-aware .",
     "lint:fix": "oxlint --config ../../.oxlintrc.json --type-aware --fix .",
     "typecheck": "tsgo --noEmit"
