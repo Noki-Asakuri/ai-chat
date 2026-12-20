@@ -82,14 +82,15 @@ describe("automatic thread settling", () => {
     ).rejects.toThrow("Auto-settle days must be an integer between 0 and 90");
   });
 
-  test("settles only inactive completed or failed threads and preserves pinned state", async () => {
+  test("settles only inactive, unpinned, completed or failed threads", async () => {
     const t = setup();
     await insertUser(t, 3);
     const now = Date.now();
-    const oldCompleteId = await insertThread(t, now - 4 * DAY_MS, "complete", true);
+    const oldCompleteId = await insertThread(t, now - 4 * DAY_MS, "complete");
     const oldErrorId = await insertThread(t, now - 4 * DAY_MS, "error");
     const oldPendingId = await insertThread(t, now - 4 * DAY_MS, "pending");
     const recentCompleteId = await insertThread(t, now - 2 * DAY_MS, "complete");
+    const oldPinnedId = await insertThread(t, now - 4 * DAY_MS, "complete", true);
 
     await t.mutation(internal.functions.threads.autoSettleInactiveThreadsForUser, {
       userId: USER_ID,
@@ -102,13 +103,15 @@ describe("automatic thread settling", () => {
         ctx.db.get("threads", oldErrorId),
         ctx.db.get("threads", oldPendingId),
         ctx.db.get("threads", recentCompleteId),
+        ctx.db.get("threads", oldPinnedId),
       ]);
     });
 
-    expect(threads[0]).toMatchObject({ pinned: true, settled: true });
+    expect(threads[0]).toMatchObject({ settled: true });
     expect(threads[1]).toMatchObject({ settled: true });
     expect(threads[2]).toMatchObject({ settled: false });
     expect(threads[3]).toMatchObject({ settled: false });
+    expect(threads[4]).toMatchObject({ pinned: true, settled: false });
   });
 
   test("does nothing when auto-settle is disabled", async () => {
