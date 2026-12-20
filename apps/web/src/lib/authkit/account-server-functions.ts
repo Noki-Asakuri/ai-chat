@@ -191,10 +191,10 @@ export const listAccountSessions = createServerFn({ method: "GET" }).handler(asy
         userAgent: session.userAgent,
         authMethod: session.authMethod,
         status: session.status,
-        expiresAt: session.expiresAt,
-        endedAt: session.endedAt,
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
+        expiresAt: session.expiresAt.toISOString(),
+        endedAt: session.endedAt?.toISOString() ?? null,
+        createdAt: session.createdAt.toISOString(),
+        updatedAt: session.updatedAt.toISOString(),
       });
     }
 

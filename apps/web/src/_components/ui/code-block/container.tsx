@@ -7,8 +7,7 @@ export function CodeBlockContainer({ children }: { children: React.ReactNode }) 
   const { language, expanded, setContainerHeightPx } = useCodeBlockContext();
 
   const updateHeight = useEffectEvent((element?: HTMLDivElement) => {
-    if (!element) return setContainerHeightPx(0);
-    setContainerHeightPx(element.getBoundingClientRect().height);
+    setContainerHeightPx(element ? element.getBoundingClientRect().height : 0);
   });
 
   useEffect(() => {

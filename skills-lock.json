@@ -1,246 +1,264 @@
 {
-  "version": 2,
   "skills": {
     "ai-sdk": {
+      "commit": "94bffe07b2a3de442ad262d1e245940f1172fe86",
+      "computedHash": "dc62304b7b4f4def3be201f2e9b066c1e5f47420b38cef82c2b06b14c267dd84",
+      "skillPath": "skills/ai-sdk/SKILL.md",
       "source": "vercel/ai",
-      "sourceType": "github",
-      "skillPath": "skills/use-ai-sdk/SKILL.md",
-      "computedHash": ""
+      "sourceType": "github"
     },
     "convex": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "7dba821a676a4347e944b56cba48038b26d08cbf443260b42c1356bac34a65e0",
       "skillPath": "skills/convex/SKILL.md",
-      "computedHash": "22939725331c04868bc7bb56e49623cf9ee5b2c59b805ee3a5633be8ee9a369a"
-    },
-    "convex-add": {
       "source": "get-convex/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/convex-add/SKILL.md",
-      "computedHash": "62a15e9588d056cd69b6e81327296a56ef48a16283bb8795299561c6e1f17bd7"
+      "sourceType": "github"
     },
     "convex-advisor": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "a2c31fa5eae854df262d6db4a3a49e7a4f92f2a5256a8859acc17c8e4c402ffd",
       "skillPath": "skills/convex-advisor/SKILL.md",
-      "computedHash": "a2c31fa5eae854df262d6db4a3a49e7a4f92f2a5256a8859acc17c8e4c402ffd"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-agent": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "9e0ee5cb43a372e3d50126b8dc21a862d7f25f08eac4462b39fe9b733b94d8f5",
       "skillPath": "skills/convex-agent/SKILL.md",
-      "computedHash": "9feb0bb490256422125c6a50b820e51c7515e278af886c52884999e36a0c6d21"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-auth": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "7019805fa5004f683e283217005059ed94081b16c93dc2c702756ea8f1d244bc",
       "skillPath": "skills/convex-auth/SKILL.md",
-      "computedHash": "9cd906a2c17b8345499deeb08aac8b079471a92f332d2a69d308f82d73ece1d4"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-authz": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "4bd7b5a786b27f5ea8ac5be525532909a6d6d94373b9dc67d203e22e869e3082",
       "skillPath": "skills/convex-authz/SKILL.md",
-      "computedHash": "173f78e1405b50daebb5581a7cedf27c8d80e6cdf50b9a58b3dfb04e6ddcc361"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-backup": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "b7a5e9356e9aac9bb2be7a23b4d919caeb5ec1018854d2adc3e3b72aef98f355",
       "skillPath": "skills/convex-backup/SKILL.md",
-      "computedHash": "b7a5e9356e9aac9bb2be7a23b4d919caeb5ec1018854d2adc3e3b72aef98f355"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-billing": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "8292546146e211978ab9dd931bc0f5d5ee0e53346f1b1863bc104e96a981605c",
       "skillPath": "skills/convex-billing/SKILL.md",
-      "computedHash": "8292546146e211978ab9dd931bc0f5d5ee0e53346f1b1863bc104e96a981605c"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-cost": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "58e9127f8430c964a39a69fe2ed00052f1220dff4a539c84873eb7c27a22991b",
       "skillPath": "skills/convex-cost/SKILL.md",
-      "computedHash": "58e9127f8430c964a39a69fe2ed00052f1220dff4a539c84873eb7c27a22991b"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-create-component": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "bc9749298386bfac9ff9ee8d23e5537dcd3bcad1fb6c48bf9587d7afdf034caa",
       "skillPath": "skills/convex-create-component/SKILL.md",
-      "computedHash": "bc9749298386bfac9ff9ee8d23e5537dcd3bcad1fb6c48bf9587d7afdf034caa"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-crons": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "0a4db16137d7250bd2997fc607269f0e95c284d6307ddc80ea013e76f4436fbd",
       "skillPath": "skills/convex-crons/SKILL.md",
-      "computedHash": "0a4db16137d7250bd2997fc607269f0e95c284d6307ddc80ea013e76f4436fbd"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-deploy-guard": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "cec9fc3bb4ad003b771d54b3c35ef2c5621cc60c5f88e6d54c4b11441653861e",
       "skillPath": "skills/convex-deploy-guard/SKILL.md",
-      "computedHash": "1225e61443b8f88a8eed601ecf633bfb4eea856f2b3c395cd6c3ab04e6ef00d5"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-design": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "cb4b34e90a38ebdae7a0fcaf54356bb3223392d893e1088133d6ea30676dcb6f",
       "skillPath": "skills/convex-design/SKILL.md",
-      "computedHash": "a66704a84f440c21c0eb5893d4c79da60d27f24ae0464d7dd809e141e20f22a5"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-docs": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "34e22f7f46deed8d80e68a95d98c45db710360267b4a0fa7187995894db431e6",
       "skillPath": "skills/convex-docs/SKILL.md",
-      "computedHash": "34e22f7f46deed8d80e68a95d98c45db710360267b4a0fa7187995894db431e6"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-domains": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "5eaa0be392671532e0bfe6c8f47e7a02f7fbb6bb27c2810274507f6977d6180b",
       "skillPath": "skills/convex-domains/SKILL.md",
-      "computedHash": "54884977bae826669106d16a2aad8eec745fe58592e94d1b80a22a71f03d4fe7"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-env": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "38a35aaf84d724934def32400ccbde8010cba8ac4ad716d0a9bbbf9e0cfb904d",
       "skillPath": "skills/convex-env/SKILL.md",
-      "computedHash": "200da782b020999096a9d842b15fa88904d03feb3e522124f24e78ef2071aa39"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-expert": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "974636d389e122fabe39831ecdcc0d3f13e67cc22564146e36f7c99be6f71129",
       "skillPath": "skills/convex-expert/SKILL.md",
-      "computedHash": "b99c28ca1bfa803b4889a1f390a41a7372a93a6a98d4e869ae1d2448f4a06133"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-explain-app": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "8fd029098aeadad5dc6362acd7a26df0a80ef2286bc634b1debbca0855e5662c",
       "skillPath": "skills/convex-explain-app/SKILL.md",
-      "computedHash": "8fd029098aeadad5dc6362acd7a26df0a80ef2286bc634b1debbca0855e5662c"
-    },
-    "convex-improve-convex-plugin": {
       "source": "get-convex/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/convex-improve-convex-plugin/SKILL.md",
-      "computedHash": "dc4126f4d620c0795bc09a97d4ff15fd46f0fd67e52807da533a00ca2e0d0bfe"
+      "sourceType": "github"
     },
     "convex-insights": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "ec4da4d5aa6d0d68e58adea9c7ef41095d36ad176d3821882f5d187101106706",
       "skillPath": "skills/convex-insights/SKILL.md",
-      "computedHash": "ec4da4d5aa6d0d68e58adea9c7ef41095d36ad176d3821882f5d187101106706"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-launch-readiness": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "a789a8a600ee5d061bcec8ed094aa93c8b8f3515580e76d6ef74c866770f2965",
       "skillPath": "skills/convex-launch-readiness/SKILL.md",
-      "computedHash": "a789a8a600ee5d061bcec8ed094aa93c8b8f3515580e76d6ef74c866770f2965"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-migrate": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "0d141a9d2b830775c908280cb4e6fdf7d972928436adfb53547e6cfee9ee71d4",
       "skillPath": "skills/convex-migrate/SKILL.md",
-      "computedHash": "0d141a9d2b830775c908280cb4e6fdf7d972928436adfb53547e6cfee9ee71d4"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-migrate-rehearse": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "94ae733a6830688b08df8f5f8ab142f78c85458c321923db64ea8ee2a62c81d1",
       "skillPath": "skills/convex-migrate-rehearse/SKILL.md",
-      "computedHash": "94ae733a6830688b08df8f5f8ab142f78c85458c321923db64ea8ee2a62c81d1"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-monitor": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "8defeffe05c64294d01a78ef5288e2a4cc1dd544e90b0bc8f03e52187ceac366",
       "skillPath": "skills/convex-monitor/SKILL.md",
-      "computedHash": "8defeffe05c64294d01a78ef5288e2a4cc1dd544e90b0bc8f03e52187ceac366"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-optimize": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "c8cd7a4aa2439ab3b130a130ab8b6efd360f1163e12b424ee1cf6028bf38f625",
       "skillPath": "skills/convex-optimize/SKILL.md",
-      "computedHash": "93ce86919e573e394805fb36452d6afffba2d2cec70d625c28a7a74b4d2ad93d"
-    },
-    "convex-quickstart": {
       "source": "get-convex/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/convex-quickstart/SKILL.md",
-      "computedHash": "3eac9a178d108ca79a80816f9d29c92e3c69c84e1d971a08c722bd07e0f91e2d"
+      "sourceType": "github"
     },
     "convex-reviewer": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "87bb20b72bc424876773f06fa11fd5f147396b472a7e49924deb003a15ede369",
       "skillPath": "skills/convex-reviewer/SKILL.md",
-      "computedHash": "87bb20b72bc424876773f06fa11fd5f147396b472a7e49924deb003a15ede369"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-seed": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "d247f3d19f4c7e6dc844c4be42a012f36d3c030753aec14a264ad666077bc501",
       "skillPath": "skills/convex-seed/SKILL.md",
-      "computedHash": "d247f3d19f4c7e6dc844c4be42a012f36d3c030753aec14a264ad666077bc501"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-self-heal": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "bca5e624bff416dcffd0728e6093c3e17e26db5356c7548ad5a29c83148c2e52",
       "skillPath": "skills/convex-self-heal/SKILL.md",
-      "computedHash": "bca5e624bff416dcffd0728e6093c3e17e26db5356c7548ad5a29c83148c2e52"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-sentinel": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "2ee40f85db668713cdded3b3dc4635c776a1f13aa155fd28bf1c82132e965935",
       "skillPath": "skills/convex-sentinel/SKILL.md",
-      "computedHash": "2ee40f85db668713cdded3b3dc4635c776a1f13aa155fd28bf1c82132e965935"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-suggest": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "0ca15072f342f43791d405d888879712582ec780798d605762633f9363ac3e76",
       "skillPath": "skills/convex-suggest/SKILL.md",
-      "computedHash": "4037167b8011ecdb45bed634a55a958e20848829fd0c62f8433e123c9ccc04ee"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-test": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "5b627fefb022a06c8c5765c11556eff85fa00428d1b5b286fab77a512bc03136",
       "skillPath": "skills/convex-test/SKILL.md",
-      "computedHash": "5b627fefb022a06c8c5765c11556eff85fa00428d1b5b286fab77a512bc03136"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-verify": {
-      "source": "get-convex/agent-skills",
-      "sourceType": "github",
+      "commit": "d06f2e4ec07e4db6369b23977b979fcbc16eba62",
+      "computedHash": "5bb7da26480ce5a94475c81b9ec85e6935757c959873ab62dc9a0a67f13d1b2a",
       "skillPath": "skills/convex-verify/SKILL.md",
-      "computedHash": "5bb7da26480ce5a94475c81b9ec85e6935757c959873ab62dc9a0a67f13d1b2a"
+      "source": "get-convex/agent-skills",
+      "sourceType": "github"
     },
     "highlights": {
-      "source": "pierrecomputer/pierre",
-      "sourceType": "github",
+      "commit": "5fd8159ed6e79281e1483f87f76f056b423d12e3",
+      "computedHash": "f87e930ee7898fb64a6ba769258973baa491ce7df83073ed07c10d81401cbec2",
       "skillPath": "skills/highlights/SKILL.md",
-      "computedHash": "72d3fc3147ceb13b2174ce4e877856a5792356f20f3fd65333039d5c015a94ca"
+      "source": "pierrecomputer/pierre",
+      "sourceType": "github"
     },
     "install-anti-slop": {
-      "source": "dmmulroy/anti-slop",
-      "sourceType": "github",
+      "commit": "63dbb09f73438e550a6991dc6d778f979ffbf183",
+      "computedHash": "3d0294ca7cca885e1c676fe52ca49f127089ec7aa6e6e3e5fb2d9a38333ad1b3",
       "skillPath": "skills/install-anti-slop/SKILL.md",
-      "computedHash": "5be199ab8489847e412bc02c80034a93fb23633a8d273630c41d1edac892dd7f"
+      "source": "dmmulroy/anti-slop",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn/ui",
-      "sourceType": "github",
+      "commit": "b37b8de86abf8da35698ac8a0249118959330ed6",
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "c60d0a14a6c6f798b07e51093d9627917ca3425b92f5d419eaa57b9b15be89de"
+      "source": "shadcn/ui",
+      "sourceType": "github"
     },
     "turborepo": {
-      "source": "vercel/turborepo",
-      "sourceType": "github",
+      "commit": "13884ffb39702981b569c44873c57dec0fdf863c",
+      "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
       "skillPath": "skills/turborepo/SKILL.md",
-      "computedHash": ""
+      "source": "vercel/turborepo",
+      "sourceType": "github"
     },
     "ui-sdk": {
-      "source": "vercel-labs/ui",
-      "commit": "855bc7fd4df3d61aee33d9d975dc3e4f71debc6c",
-      "sourceType": "github",
+      "commit": "c6507be6c850ecf69147101ec01d8b8aeff181c6",
+      "computedHash": "68067a014d29174e27b80de46e3525dae8c5c9930a33d70b1a6aa9b6ddd50abd",
       "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
-      "computedHash": "9a60caf01da3d47beedf627bf1505d922dccc93b04f294c6aa64edf01c46b3ba"
+      "source": "vercel-labs/ui",
+      "sourceType": "github"
     },
     "workos": {
-      "source": "workos/skills",
-      "sourceType": "github",
+      "commit": "0d52ce6c7b91c0a97fe04c745d6a72635de2c7ab",
+      "computedHash": "154ff795a672c0d467331b68edafa740d78f21e6f16a1b909c1b42a8d856abf3",
       "skillPath": "plugins/workos/skills/workos/SKILL.md",
-      "computedHash": "c4f142cfba1c0ff2db2b424643d493b279f28575a6695de8e33463c6ba46c13e"
+      "source": "workos/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
