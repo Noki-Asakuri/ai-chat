@@ -25,6 +25,7 @@ import { getGroupColors } from "./group-colors";
 import { LibraryBulkBar, type BulkAction } from "./library-bulk-bar";
 import { BulkDeleteDialog, RenameThreadDialog } from "./library-dialogs";
 import { LibraryOverview } from "./library-overview";
+import { threadLibraryQuery } from "./library-query";
 import {
   ALL_GROUPS,
   LIBRARY_FILTER_KEYS,
@@ -67,8 +68,6 @@ const BULK_VERBS = {
 function plural(count: number): string {
   return `${count} ${count === 1 ? "thread" : "threads"}`;
 }
-
-export const threadLibraryQuery = convexQuery(api.functions.threads.listThreadLibrary, {});
 
 // The query returns rows in chunks to stay under Convex's array size limit.
 function selectLibrary(library: ThreadLibraryData) {

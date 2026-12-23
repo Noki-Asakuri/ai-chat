@@ -6,8 +6,9 @@ import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 
 import { AutoSettleThreadsCard } from "./-components/account/auto-settle-threads-card";
 import { SettleInactiveThreadsCard } from "./-components/account/settle-inactive-threads-card";
+import { threadLibraryQuery } from "./-components/thread-library/library-query";
 import { LIBRARY_SEARCH_DEFAULTS, librarySearchSchema } from "./-components/thread-library/library-search";
-import { ThreadLibrary, threadLibraryQuery } from "./-components/thread-library/thread-library";
+import { ThreadLibrary } from "./-components/thread-library/thread-library";
 
 export const Route = createFileRoute("/settings/threads")({
   // Rendered in the browser only: date filters and relative times depend on the viewer's clock and
