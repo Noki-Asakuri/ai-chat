@@ -30,9 +30,9 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling",
-    "@typescript/native-preview": "catalog:tooling",
     "oxlint": "catalog:tooling",
     "oxlint-tsgolint": "catalog:tooling",
+    "tsrs": "catalog:tooling",
     "typescript": "catalog:tooling"
   },
   "scripts": {
@@ -41,6 +41,6 @@
     "start": "bun .output/server.js",
     "lint": "oxlint --config ../../.oxlintrc.json --type-aware .",
     "lint:fix": "oxlint --config ../../.oxlintrc.json --type-aware --fix .",
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsrs --noEmit"
   }
 }

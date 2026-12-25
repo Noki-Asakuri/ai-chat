@@ -36,9 +36,9 @@
       "@oxlint/plugins": "1.98.0",
       "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
-      "@typescript/native-preview": "7.0.0-dev.20260707.2",
       "oxlint": "^1.98.0",
       "oxlint-tsgolint": "^7.1.2000",
+      "tsrs": "7.1.0",
       "typescript": "^7.1.2"
     }
   },
@@ -66,7 +66,6 @@
   "devDependencies": {
     "@oxlint/plugins": "catalog:tooling",
     "@prettier/plugin-oxc": "^0.2.5",
-    "@typescript/native-preview": "catalog:tooling",
     "oxlint": "catalog:tooling",
     "oxlint-tsgolint": "catalog:tooling",
     "prettier": "^3.10.3",
